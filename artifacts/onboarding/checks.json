@@ -1,0 +1,544 @@
+{
+  "viewportChecks": [
+    {
+      "viewport": "390x844",
+      "screen": "sign-in",
+      "actions": [
+        "16px"
+      ],
+      "body": "16px",
+      "frames": 0,
+      "h1": 1,
+      "height": 844,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "details",
+      "actions": [
+        "16px"
+      ],
+      "body": "16px",
+      "frames": 0,
+      "h1": 1,
+      "height": 844,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "photo",
+      "actions": [
+        "16px",
+        "16px",
+        "16px"
+      ],
+      "body": "16px",
+      "frames": 0,
+      "h1": 1,
+      "height": 844,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "selfie",
+      "actions": [
+        "16px"
+      ],
+      "body": "16px",
+      "frames": 0,
+      "h1": 1,
+      "height": 844,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "review",
+      "actions": [
+        "16px",
+        "16px",
+        "16px",
+        "16px"
+      ],
+      "body": "16px",
+      "frames": 0,
+      "h1": 1,
+      "height": 844,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "pending",
+      "actions": [
+        "16px"
+      ],
+      "body": "16px",
+      "frames": 0,
+      "h1": 1,
+      "height": 844,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "320x568",
+      "screen": "sign-in",
+      "footerBottom": 568,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 568,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    {
+      "viewport": "320x568",
+      "screen": "details",
+      "footerBottom": 568,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 568,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    {
+      "viewport": "320x568",
+      "screen": "photo",
+      "footerBottom": 568,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 568,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    {
+      "viewport": "320x568",
+      "screen": "selfie",
+      "footerBottom": 568,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 568,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    {
+      "viewport": "320x568",
+      "screen": "review",
+      "footerBottom": 568,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 568,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    {
+      "viewport": "320x568",
+      "screen": "pending",
+      "footerBottom": 568,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 568,
+      "scrollWidth": 320,
+      "width": 320
+    },
+    {
+      "viewport": "390x667",
+      "screen": "sign-in",
+      "footerBottom": 667.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 667,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x667",
+      "screen": "details",
+      "footerBottom": 667.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 667,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x667",
+      "screen": "photo",
+      "footerBottom": 667.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 667,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x667",
+      "screen": "selfie",
+      "footerBottom": 667.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 667,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x667",
+      "screen": "review",
+      "footerBottom": 667.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 667,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x667",
+      "screen": "pending",
+      "footerBottom": 667.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 667,
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "820x1180",
+      "screen": "sign-in",
+      "footerBottom": 1079.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 1180,
+      "scrollWidth": 820,
+      "width": 820
+    },
+    {
+      "viewport": "820x1180",
+      "screen": "details",
+      "footerBottom": 1079.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 1180,
+      "scrollWidth": 820,
+      "width": 820
+    },
+    {
+      "viewport": "820x1180",
+      "screen": "photo",
+      "footerBottom": 1079.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 1180,
+      "scrollWidth": 820,
+      "width": 820
+    },
+    {
+      "viewport": "820x1180",
+      "screen": "selfie",
+      "footerBottom": 1079.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 1180,
+      "scrollWidth": 820,
+      "width": 820
+    },
+    {
+      "viewport": "820x1180",
+      "screen": "review",
+      "footerBottom": 1079.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 1180,
+      "scrollWidth": 820,
+      "width": 820
+    },
+    {
+      "viewport": "820x1180",
+      "screen": "pending",
+      "footerBottom": 1079.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "28px",
+      "height": 1180,
+      "scrollWidth": 820,
+      "width": 820
+    },
+    {
+      "viewport": "1024x600",
+      "screen": "sign-in",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "36px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1024x600",
+      "screen": "details",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1024x600",
+      "screen": "photo",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1024x600",
+      "screen": "selfie",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1024x600",
+      "screen": "review",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1024x600",
+      "screen": "pending",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "sign-in",
+      "footerBottom": 567.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "36px",
+      "height": 600,
+      "scrollWidth": 1024,
+      "width": 1024
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "details",
+      "footerBottom": 859.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 900,
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "photo",
+      "footerBottom": 859.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 900,
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "selfie",
+      "footerBottom": 859.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 900,
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "review",
+      "footerBottom": 859.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 900,
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "pending",
+      "footerBottom": 859.2000122070312,
+      "frames": 0,
+      "h1": 1,
+      "heading": "32px",
+      "height": 900,
+      "scrollWidth": 1440,
+      "width": 1440
+    }
+  ],
+  "doubleTextChecks": [
+    {
+      "viewport": "390x844",
+      "screen": "sign-in",
+      "bodyScrollWidth": 382,
+      "bodyWidth": 380,
+      "font": "32px",
+      "footerBottom": 844.0000305175781,
+      "overflowX": "hidden",
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "details",
+      "bodyScrollWidth": 380,
+      "bodyWidth": 380,
+      "font": "32px",
+      "footerBottom": 844,
+      "overflowX": "hidden",
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "photo",
+      "bodyScrollWidth": 380,
+      "bodyWidth": 380,
+      "font": "32px",
+      "footerBottom": 844,
+      "overflowX": "hidden",
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "selfie",
+      "bodyScrollWidth": 380,
+      "bodyWidth": 380,
+      "font": "32px",
+      "footerBottom": 844.0000305175781,
+      "overflowX": "hidden",
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "review",
+      "bodyScrollWidth": 380,
+      "bodyWidth": 380,
+      "font": "32px",
+      "footerBottom": 844,
+      "overflowX": "hidden",
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "390x844",
+      "screen": "pending",
+      "bodyScrollWidth": 380,
+      "bodyWidth": 380,
+      "font": "32px",
+      "footerBottom": 844.0000305175781,
+      "overflowX": "hidden",
+      "scrollWidth": 390,
+      "width": 390
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "sign-in",
+      "bodyScrollWidth": 436,
+      "bodyWidth": 436,
+      "font": "32px",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "details",
+      "bodyScrollWidth": 436,
+      "bodyWidth": 436,
+      "font": "32px",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "photo",
+      "bodyScrollWidth": 436,
+      "bodyWidth": 436,
+      "font": "32px",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "selfie",
+      "bodyScrollWidth": 436,
+      "bodyWidth": 436,
+      "font": "32px",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "review",
+      "bodyScrollWidth": 436,
+      "bodyWidth": 436,
+      "font": "32px",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "viewport": "1440x900",
+      "screen": "pending",
+      "bodyScrollWidth": 436,
+      "bodyWidth": 436,
+      "font": "32px",
+      "scrollWidth": 1440,
+      "width": 1440
+    }
+  ],
+  "notes": [
+    "Six real routes with Next Link navigation, back/history, selfie guide/capture/retake and read-only pending dialog checked.",
+    "Double-text checks used a temporary 200% root font size with long name, long neighborhood, and September fixtures; normal font size and samples restored.",
+    "Public routes and preview references returned 200; invalid onboarding step returned 404."
+  ]
+}

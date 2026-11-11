@@ -1,0 +1,50 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "HOST",
+        "PORT",
+        "WEB_ORIGIN",
+        "NEXT_PUBLIC_API_URL",
+        "API_INTERNAL_URL",
+        "MONGODB_*",
+        "BETTER_AUTH_SECRET",
+        "GOOGLE_CLIENT_*",
+        "R2_*",
+        "LAUNCH_NEIGHBORHOOD"
+      ]
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["NEXT_PUBLIC_API_URL", "API_INTERNAL_URL"]
+    },
+    "start": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "HOST",
+        "PORT",
+        "WEB_ORIGIN",
+        "NEXT_PUBLIC_API_URL",
+        "API_INTERNAL_URL",
+        "MONGODB_*",
+        "BETTER_AUTH_SECRET",
+        "GOOGLE_CLIENT_*",
+        "R2_*",
+        "LAUNCH_NEIGHBORHOOD"
+      ]
+    },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json"]
+    },
+    "typecheck": {},
+    "@dating/web#typecheck": {
+      "outputs": [".next/types/**", "next-env.d.ts", "*.tsbuildinfo"]
+    }
+  }
+}
