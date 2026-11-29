@@ -1,6 +1,9 @@
+"use client";
+
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth";
 import { WelcomePortraits } from "./welcome-portraits";
 
 function GoogleMark() {
@@ -33,7 +36,28 @@ function GoogleMark() {
   );
 }
 
-export function SignInView() {
+export function SignInView({ returnError = false }: { returnError?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(returnError);
+
+  async function signIn() {
+    setBusy(true);
+    setError(false);
+    try {
+      const { data, error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/",
+        errorCallbackURL: "/?signInError=1",
+        disableRedirect: true,
+      });
+      if (error || !data?.url) throw new Error("Could not start sign-in");
+      window.location.assign(data.url);
+    } catch {
+      setError(true);
+      setBusy(false);
+    }
+  }
+
   return (
     <section
       className="flex w-full flex-col items-center pb-[max(40px,env(safe-area-inset-bottom))] text-base min-[1024px]:pb-8"
@@ -52,17 +76,22 @@ export function SignInView() {
         </p>
       </div>
       <Button
-        asChild
+        type="button"
+        onClick={() => void signIn()}
+        disabled={busy}
         variant="outline"
         size="lg"
         className="mt-4.5 grid h-auto min-h-[50px] w-full grid-cols-[minmax(1.5rem,1fr)_minmax(0,max-content)_minmax(1.5rem,1fr)] gap-2 px-2 py-3 text-base whitespace-normal min-[1024px]:mt-6"
       >
-        <Link href="/onboarding">
-          <GoogleMark />
-          <span className="text-center">Continue with Google</span>
-          <ArrowRight className="justify-self-end" aria-hidden="true" />
-        </Link>
+        <GoogleMark />
+        <span className="text-center">{busy ? "Connecting…" : "Continue with Google"}</span>
+        <ArrowRight className="justify-self-end" aria-hidden="true" />
       </Button>
+      {error && (
+        <p role="alert" className="mt-3 text-center text-sm text-destructive">
+          Couldn’t sign in with Google. Please try again.
+        </p>
+      )}
     </section>
   );
 }

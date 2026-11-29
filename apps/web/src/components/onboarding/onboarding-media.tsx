@@ -5,41 +5,18 @@ import Image from "next/image";
 import { type ChangeEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { maxGalleryImages, type StepErrors, useOnboardingDraft } from "./onboarding-draft";
+import { onboardingImage } from "./onboarding-api";
+import {
+  maxGalleryImages,
+  type OnboardingPhoto,
+  type StepErrors,
+  useOnboardingDraft,
+} from "./onboarding-draft";
 import { FieldError, RequiredMark } from "./onboarding-fields";
+import { photoError } from "./onboarding-image";
 
-const maxImageBytes = 8 * 1024 * 1024;
-const maxImagePixels = 25_000_000;
 const imageAccept = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
 const formatHint = "JPEG, PNG, or WebP · Up to 8 MiB each";
-let nextGalleryPhotoId = 0;
-
-async function photoError(file: File) {
-  if (file.size > maxImageBytes) return "Choose a photo no larger than 8 MiB.";
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  const jpeg = [0xff, 0xd8, 0xff].every((byte, index) => bytes[index] === byte);
-  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every(
-    (byte, index) => bytes[index] === byte,
-  );
-  const webp =
-    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-    String.fromCharCode(...bytes.slice(8)) === "WEBP";
-  if (!jpeg && !png && !webp) return "Choose a JPEG, PNG, or WebP photo.";
-
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new window.Image();
-    image.src = url;
-    await image.decode();
-    if (image.naturalWidth * image.naturalHeight > maxImagePixels) {
-      return "Choose a photo with a resolution of 25 megapixels or less.";
-    }
-  } catch {
-    return "This photo couldn’t be opened. Choose another one.";
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export function PhotoPreview({ file, alt }: { file: File; alt: string }) {
   const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);
@@ -53,6 +30,19 @@ export function PhotoPreview({ file, alt }: { file: File; alt: string }) {
   return <Image src={preview.url} alt={alt} className="object-cover" fill unoptimized />;
 }
 
+export function ProfilePhoto({ photo, alt }: { photo: OnboardingPhoto; alt: string }) {
+  if (photo.file) return <PhotoPreview file={photo.file} alt={alt} />;
+  return (
+    <Image
+      src={onboardingImage(photo.savedId)}
+      alt={alt}
+      className="object-cover"
+      fill
+      unoptimized
+    />
+  );
+}
+
 function PhotoTile({
   label,
   emptyText,
@@ -60,16 +50,18 @@ function PhotoTile({
   portrait = false,
   onSelect,
   onSelectionError,
+  onValidationChange,
   error,
   remaining,
   triggerRef,
 }: {
   label: string;
   emptyText?: string;
-  photo?: { file: File; alt: string; removeLabel: string; onRemove: () => void };
+  photo?: { value: OnboardingPhoto; alt: string; removeLabel: string; onRemove: () => void };
   portrait?: boolean;
   onSelect: (files: File[]) => void;
   onSelectionError?: (message: string) => void;
+  onValidationChange: (active: boolean) => void;
   error?: string;
   remaining?: number;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -83,7 +75,15 @@ function PhotoTile({
   const errorId = useId();
   const visibleError = message || error;
 
-  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (!pending.current) return;
+      pending.current.abort();
+      pending.current = null;
+      onValidationChange(false);
+    },
+    [onValidationChange],
+  );
 
   async function selectPhotos(event: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
@@ -92,6 +92,7 @@ function PhotoTile({
 
     const request = new AbortController();
     pending.current = request;
+    onValidationChange(true);
     setBusy(true);
     setMessage("");
     onSelectionError?.("");
@@ -111,6 +112,7 @@ function PhotoTile({
       }
     }
     pending.current = null;
+    onValidationChange(false);
     setBusy(false);
     setMessage(selectionError);
     onSelectionError?.(selectionError);
@@ -145,7 +147,7 @@ function PhotoTile({
           onClick={() => input.current?.click()}
         >
           {photo ? (
-            <PhotoPreview file={photo.file} alt={photo.alt} />
+            <ProfilePhoto photo={photo.value} alt={photo.alt} />
           ) : (
             <span className="flex min-w-0 flex-col items-center gap-2 text-muted-foreground">
               <ImagePlus className="size-6" aria-hidden="true" />
@@ -166,8 +168,11 @@ function PhotoTile({
             size="icon"
             className="absolute top-1 right-1 size-11 bg-background"
             onClick={() => {
-              pending.current?.abort();
-              pending.current = null;
+              if (pending.current) {
+                pending.current.abort();
+                pending.current = null;
+                onValidationChange(false);
+              }
               setBusy(false);
               setMessage("");
               photo.onRemove();
@@ -183,7 +188,13 @@ function PhotoTile({
   );
 }
 
-export function PhotoFields({ errors }: { errors: StepErrors }) {
+export function PhotoFields({
+  errors,
+  onValidationChange,
+}: {
+  errors: StepErrors;
+  onValidationChange: (active: boolean) => void;
+}) {
   const { draft, update } = useOnboardingDraft();
   const { profilePicture, media } = draft;
   const galleryAddTile = useRef<HTMLButtonElement>(null);
@@ -204,7 +215,7 @@ export function PhotoFields({ errors }: { errors: StepErrors }) {
           photo={
             profilePicture
               ? {
-                  file: profilePicture,
+                  value: profilePicture,
                   alt: "Your main profile photo",
                   removeLabel: "Remove main profile photo",
                   onRemove: () => update({ profilePicture: null }),
@@ -212,7 +223,8 @@ export function PhotoFields({ errors }: { errors: StepErrors }) {
               : undefined
           }
           error={errors.profilePicture}
-          onSelect={([file]) => update({ profilePicture: file })}
+          onValidationChange={onValidationChange}
+          onSelect={([file]) => update({ profilePicture: { id: "profile-picture", file } })}
         />
         <p className="text-sm text-muted-foreground">{formatHint}</p>
       </section>
@@ -229,25 +241,30 @@ export function PhotoFields({ errors }: { errors: StepErrors }) {
           </p>
         </div>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {media.map(({ id, file }, index) => (
-            <li className="min-w-0" key={id}>
+          {media.map((photo, index) => (
+            <li className="min-w-0" key={photo.id}>
               <PhotoTile
                 label={`Replace gallery photo ${index + 1}`}
+                onValidationChange={onValidationChange}
                 photo={{
-                  file,
+                  value: photo,
                   alt: `Gallery photo ${index + 1}`,
                   removeLabel: `Remove gallery photo ${index + 1}`,
                   onRemove: () => {
                     setGalleryAddError("");
                     update((current) => ({
-                      media: current.media.filter((photo) => photo.id !== id),
+                      media: current.media.filter(({ id }) => id !== photo.id),
                     }));
                     requestAnimationFrame(() => galleryAddTile.current?.focus());
                   },
                 }}
                 onSelect={([file]) =>
                   update((current) => ({
-                    media: current.media.map((photo) => (photo.id === id ? { id, file } : photo)),
+                    media: current.media.map((entry) =>
+                      entry.id === photo.id
+                        ? { id: entry.id, savedId: entry.savedId, file }
+                        : entry,
+                    ),
                   }))
                 }
               />
@@ -258,11 +275,12 @@ export function PhotoFields({ errors }: { errors: StepErrors }) {
               <PhotoTile
                 label="Add photos to gallery"
                 emptyText="Add photos"
+                onValidationChange={onValidationChange}
                 remaining={remaining}
                 triggerRef={galleryAddTile}
                 onSelectionError={setGalleryAddError}
                 onSelect={(files) => {
-                  const photos = files.map((file) => ({ id: ++nextGalleryPhotoId, file }));
+                  const photos = files.map((file) => ({ id: crypto.randomUUID(), file }));
                   update((current) => ({
                     media: [...current.media, ...photos].slice(0, maxGalleryImages),
                   }));

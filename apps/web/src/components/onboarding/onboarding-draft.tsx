@@ -1,27 +1,29 @@
 "use client";
 
 import { createContext, type ReactNode, useContext, useState } from "react";
+import type { ActiveSnapshot, Gender, Intention } from "./onboarding-api";
 import type { ProfileStep } from "./onboarding-config";
 
+export { genderLabels, intentionLabels } from "./onboarding-config";
+
 // Values match the onboarding API's dating details and media limits.
-export const genderLabels = { female: "Woman", male: "Man", other: "Other" } as const;
-export const intentionLabels = {
-  long_term: "Long-term relationship",
-  short_term: "Short-term relationship",
-  open_to_either: "Open to either",
-  figuring_it_out: "Figuring it out",
-} as const;
 export const maxBioLength = 500;
 export const maxGalleryImages = 6;
 export const minPreferredAge = 18;
 export const maxPreferredAge = 100;
 
-type Gender = keyof typeof genderLabels;
-type Intention = keyof typeof intentionLabels;
+export type OnboardingPhoto =
+  | { id: string; file: File; savedId?: string }
+  | { id: string; file?: never; savedId: string };
+
+export function savedPhoto(id: string): OnboardingPhoto {
+  return { id, savedId: id };
+}
 
 export type OnboardingDraft = {
   name: string;
   dateOfBirth: string;
+  adultConfirmed: boolean;
   gender: Gender | "";
   preferences: {
     genders: Gender[];
@@ -30,35 +32,45 @@ export type OnboardingDraft = {
   relationshipIntention: Intention | "";
   bio: string;
   interests: string[];
-  profilePicture: File | null;
-  media: { id: number; file: File }[];
+  profilePicture: OnboardingPhoto | null;
+  media: OnboardingPhoto[];
   verificationSelfie: File | null;
+  hasSavedSelfie: boolean;
 };
 
-const emptyDraft: OnboardingDraft = {
-  name: "",
-  dateOfBirth: "",
-  gender: "",
-  preferences: { genders: [], ageRange: { min: minPreferredAge, max: maxPreferredAge } },
-  relationshipIntention: "",
-  bio: "",
-  interests: [],
-  profilePicture: null,
-  media: [],
-  verificationSelfie: null,
-};
+export function draftFromSnapshot(snapshot: ActiveSnapshot): OnboardingDraft {
+  const { details, profilePicture, media, hasVerificationSelfie } = snapshot;
+  return {
+    name: details.name,
+    dateOfBirth: details.dateOfBirth ?? "",
+    adultConfirmed: Boolean(details.dateOfBirth),
+    gender: details.gender ?? "",
+    preferences: details.preferences ?? {
+      genders: [],
+      ageRange: { min: minPreferredAge, max: maxPreferredAge },
+    },
+    relationshipIntention: details.relationshipIntention ?? "",
+    bio: details.bio ?? "",
+    interests: details.interests ?? [],
+    profilePicture: profilePicture ? savedPhoto(profilePicture) : null,
+    media: media.map(savedPhoto),
+    verificationSelfie: null,
+    hasSavedSelfie: hasVerificationSelfie,
+  };
+}
 
-export type ProfilePreview = Omit<OnboardingDraft, "verificationSelfie"> & {
+export type ProfilePreview = Omit<OnboardingDraft, "verificationSelfie" | "hasSavedSelfie"> & {
   hasVerificationSelfie: boolean;
 };
 
 export function profilePreview({
   verificationSelfie,
+  hasSavedSelfie,
   ...details
 }: OnboardingDraft): ProfilePreview {
   return {
     ...details,
-    hasVerificationSelfie: Boolean(verificationSelfie),
+    hasVerificationSelfie: Boolean(verificationSelfie) || hasSavedSelfie,
   };
 }
 
@@ -73,8 +85,14 @@ type OnboardingSession = {
 
 const DraftContext = createContext<OnboardingSession | null>(null);
 
-export function OnboardingProvider({ children }: { children: ReactNode }) {
-  const [draft, setDraft] = useState(emptyDraft);
+export function OnboardingProvider({
+  initialSnapshot,
+  children,
+}: {
+  initialSnapshot: ActiveSnapshot;
+  children: ReactNode;
+}) {
+  const [draft, setDraft] = useState(() => draftFromSnapshot(initialSnapshot));
 
   function update(values: DraftUpdate) {
     setDraft((current) => ({
@@ -133,6 +151,7 @@ export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErr
     else if ([...name].length > 80) errors.name = "Use 80 characters or fewer.";
     if (age === null) errors.dateOfBirth = "Select a valid date of birth.";
     else if (age < 18) errors.dateOfBirth = "You must be 18 or older to join.";
+    if (!draft.adultConfirmed) errors.adultConfirmed = "Confirm that you are at least 18.";
     if (!draft.gender) errors.gender = "Select your gender.";
   }
   if (step === "preferences") {
@@ -147,7 +166,7 @@ export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErr
   }
   if (step === "photo" && !draft.profilePicture)
     errors.profilePicture = "Add a main profile photo.";
-  if (step === "verification" && !draft.verificationSelfie) {
+  if (step === "verification" && !draft.verificationSelfie && !draft.hasSavedSelfie) {
     errors.verificationSelfie = "Take a selfie with your camera to continue.";
   }
   return errors;

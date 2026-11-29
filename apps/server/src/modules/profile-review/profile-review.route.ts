@@ -1,39 +1,42 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import type { FastifyInstance } from "fastify";
+import type { FastifyPluginAsync } from "fastify";
 import { idParams, imageResponse, paginationQuery, response } from "../../schemas/http.js";
-import { reviewSummary } from "../../schemas/profile.js";
-import type { Services } from "../../types/services.js";
-import { profileReviewHandlers } from "./profile-review.handler.js";
 import {
-  decisionBody,
-  detailsResponse,
-  queueResponse,
-  reviewMediaParams,
-} from "./profile-review.schema.js";
+  decideProfileReview,
+  listProfileReviews,
+  profileReviewDetails,
+  profileReviewImage,
+} from "./profile-review.controller.js";
+import { createProfileReviewSchemas, reviewMediaParams } from "./profile-review.schema.js";
 
-export function profileReviewRoutes(app: FastifyInstance, services: Services) {
+export const profileReviewRoutes: FastifyPluginAsync = async (app) => {
+  const { decisionBody, detailsResponse, queueResponse, reviewSummary } =
+    createProfileReviewSchemas(app.constants);
   const router = app.withTypeProvider<TypeBoxTypeProvider>();
-  const handlers = profileReviewHandlers(services);
-  const prefix = "/api/v1/admin/reviews";
 
   router.get(
-    prefix,
-    { schema: { querystring: paginationQuery, response: response(queueResponse) } },
-    handlers.list,
+    "/",
+    {
+      prefixTrailingSlash: "no-slash",
+      schema: { querystring: paginationQuery, response: response(queueResponse) },
+    },
+    listProfileReviews,
   );
   router.get(
-    `${prefix}/:id`,
+    "/:id",
     { schema: { params: idParams, response: response(detailsResponse) } },
-    handlers.details,
+    profileReviewDetails,
   );
   router.get(
-    `${prefix}/:id/media/:assetId`,
+    "/:id/media/:assetId",
     { schema: { params: reviewMediaParams, response: imageResponse } },
-    handlers.image,
+    profileReviewImage,
   );
   router.post(
-    `${prefix}/:id/decision`,
-    { schema: { params: idParams, body: decisionBody, response: response(reviewSummary) } },
-    handlers.decide,
+    "/:id/decision",
+    {
+      schema: { params: idParams, body: decisionBody, response: response(reviewSummary) },
+    },
+    decideProfileReview,
   );
-}
+};

@@ -1,11 +1,19 @@
-import { type InferSchemaType, Types } from "mongoose";
-import type { reviewSchema } from "../../db/models/profile-review.model.js";
+import mongoose, { type ClientSession, Types } from "mongoose";
+import { Check } from "typebox/value";
+import { MediaAsset } from "../../db/models/media-asset.model.js";
+import { type IProfile, Profile } from "../../db/models/profile.model.js";
+import { type IProfileReview, ProfileReview } from "../../db/models/profile-review.model.js";
+import { type AuthenticatedUser, Users } from "../../db/models/user.model.js";
+import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
-import type { Services } from "../../types/services.js";
+import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
+import { lockAccountActor } from "../../middleware/permissions.middleware.js";
+import type { Constants } from "../../plugins/constants.plugin.js";
+import { createProfilePreferences } from "../../schemas/profile.js";
 import type { ReviewDecision } from "./profile-review.schema.js";
 
 type ReviewSummarySource = Pick<
-  InferSchemaType<typeof reviewSchema>,
+  IProfileReview,
   "submittedRevision" | "status" | "submittedAt" | "decidedAt" | "reason"
 > & { _id: Types.ObjectId };
 
@@ -20,11 +28,78 @@ export function presentReview(review: ReviewSummarySource) {
   };
 }
 
-export async function listPendingReviews(services: Services, count: number, cursor?: string) {
-  const { Review } = services.database.models;
-  const anchor = cursor ? await Review.findById(cursor).lean() : null;
+export async function readMemberReviewStatus(
+  user: Pick<AuthenticatedUser, "_id" | "dateOfBirth">,
+  now: Date,
+  session: ClientSession,
+  constants: Pick<Constants, "profile" | "profileReview">,
+) {
+  const profileId = user._id.toHexString();
+  const profile = await Profile.findById(profileId, { currentReviewId: 1 }, { session }).lean();
+  if (!profile?.currentReviewId) return "active";
+  const review = await ProfileReview.findOne(
+    { _id: profile.currentReviewId, profileId },
+    { status: 1 },
+    { session },
+  ).lean();
+  if (!review || !constants.profileReview.reviewStates.includes(review.status)) return null;
+  if (
+    review.status === "approved" &&
+    adultMemberAge(user.dateOfBirth, now, constants.profile) === undefined
+  ) {
+    return null;
+  }
+  return review.status;
+}
+
+export function hasPreferences(
+  preferences: IProfile["preferences"],
+  profile: Constants["profile"],
+) {
+  return (
+    preferences != null &&
+    Check(createProfilePreferences(profile), preferences) &&
+    preferences.ageRange.min <= preferences.ageRange.max
+  );
+}
+
+export function attachedPhoto(ownerId: string) {
+  return { ownerId, kind: "profile_photo", state: "attached" } as const;
+}
+
+export function attachedSelfie(ownerId: string, id: Types.ObjectId) {
+  return { _id: id, ownerId, kind: "verification_selfie", state: "attached" } as const;
+}
+
+export async function validateSubmission(
+  profile: IProfile,
+  dateOfBirth: string | undefined,
+  now: Date,
+  session: ClientSession,
+  settings: Constants["profile"],
+) {
+  validateBirthDate(dateOfBirth, now, settings);
+  const gallery = profile.media ?? [];
+  if (
+    !settings.genders.some((gender) => gender === profile.gender) ||
+    !hasPreferences(profile.preferences, settings) ||
+    !profile.profilePicture ||
+    gallery.length > settings.maxGalleryImages
+  ) {
+    throw new ApiError(422, "PROFILE_INCOMPLETE");
+  }
+  const photos = [profile.profilePicture, ...gallery];
+  const found = await MediaAsset.countDocuments({
+    _id: { $in: photos },
+    ...attachedPhoto(profile._id),
+  }).session(session);
+  if (found !== photos.length) throw new ApiError(422, "PROFILE_INCOMPLETE");
+}
+
+export async function listPendingReviews(count: number, cursor?: string) {
+  const anchor = cursor ? await ProfileReview.findById(cursor).lean() : null;
   if (cursor && !anchor) throw new ApiError(400, "INVALID_CURSOR");
-  const reviews = await Review.find({
+  const reviews = await ProfileReview.find({
     status: "pending",
     ...(anchor && {
       $or: [
@@ -43,21 +118,18 @@ export async function listPendingReviews(services: Services, count: number, curs
   };
 }
 
-export async function getReviewDetails(services: Services, id: string) {
-  const { connection, models, users } = services.database;
-  const { review, profile, user } = await connection.transaction(async (session) => {
-    const review = await models.Review.findById(id, null, { session }).lean();
+export async function getReviewDetails(id: string) {
+  const { review, profile, user } = await mongoose.connection.transaction(async (session) => {
+    const review = await ProfileReview.findById(id, null, { session }).lean();
     if (!review) throw new ApiError(404, "REVIEW_NOT_FOUND");
     const profile =
       review.status === "pending"
-        ? await models.Profile.findOne(
-            { _id: review.profileId, currentReviewId: review._id },
-            null,
-            { session },
-          ).lean()
+        ? await Profile.findOne({ _id: review.profileId, currentReviewId: review._id }, null, {
+            session,
+          }).lean()
         : null;
     const user = profile
-      ? await users.findOne(
+      ? await Users.findOne(
           { _id: new Types.ObjectId(review.profileId) },
           {
             projection: { name: 1 },
@@ -77,66 +149,105 @@ export async function getReviewDetails(services: Services, id: string) {
     interests: profile?.interests,
     relationshipIntention: profile?.relationshipIntention ?? undefined,
     profilePicture: profile?.profilePicture?.toHexString(),
-    media: profile?.media.map((image) => image.toHexString()) ?? [],
-    verificationSelfieId: profile ? review.verificationSelfieId.toHexString() : undefined,
+    media: profile?.media?.map((image) => image.toHexString()) ?? [],
+    verificationSelfieId: profile ? review.verificationSelfieId?.toHexString() : undefined,
   };
 }
 
-export async function getReviewImage(services: Services, id: string, assetId: string) {
-  const { connection, models } = services.database;
-  const asset = await connection.transaction(async (session) => {
-    const review = await models.Review.findOne({ _id: id, status: "pending" }, null, {
+export async function getReviewImage(id: string, assetId: string) {
+  const asset = await mongoose.connection.transaction(async (session) => {
+    const review = await ProfileReview.findOne({ _id: id, status: "pending" }, null, {
       session,
     }).lean();
     if (!review) return null;
-    const profile = await models.Profile.findOne(
-      { _id: review.profileId, currentReviewId: id },
-      null,
-      { session },
-    ).lean();
-    const inSubmission =
-      review.verificationSelfieId.equals(assetId) ||
-      profile?.profilePicture?.equals(assetId) ||
-      profile?.media.some((image) => image.equals(assetId));
-    if (!profile || !inSubmission) return null;
-    return models.Media.findOne(
-      { _id: assetId, ownerId: review.profileId, state: "attached" },
-      null,
-      { session },
-    ).lean();
+    const profile = await Profile.findOne({ _id: review.profileId, currentReviewId: id }, null, {
+      session,
+    }).lean();
+    if (!profile) return null;
+    if (review.verificationSelfieId?.equals(assetId)) {
+      return MediaAsset.findOne(
+        attachedSelfie(review.profileId, review.verificationSelfieId),
+        null,
+        {
+          session,
+        },
+      ).lean();
+    }
+    if (
+      !profile.profilePicture?.equals(assetId) &&
+      !profile.media?.some((image) => image.equals(assetId))
+    ) {
+      return null;
+    }
+    return MediaAsset.findOne({ _id: assetId, ...attachedPhoto(review.profileId) }, null, {
+      session,
+    }).lean();
   });
   if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
   return asset;
 }
 
 export async function decideReview(
-  services: Services,
   id: string,
   actorId: string,
   decision: ReviewDecision,
+  { account, profile: profileSettings }: Pick<Constants, "account" | "profile">,
 ) {
-  const { connection, models } = services.database;
   const { status } = decision;
   const reason = decision.reason?.trim();
   if (status === "changes_requested" && !reason) {
     throw new ApiError(422, "REVIEW_REASON_REQUIRED");
   }
 
-  const review = await connection.transaction(async (session) => {
-    const current = await models.Review.findById(id, null, { session }).lean();
+  const review = await mongoose.connection.transaction(async (session) => {
+    await lockAccountActor(actorId, session, account, "staff", "admin");
+    const current = await ProfileReview.findById(id, null, { session }).lean();
     if (!current) throw new ApiError(404, "REVIEW_NOT_FOUND");
     if (current.profileId === actorId) throw new ApiError(403, "SELF_REVIEW_FORBIDDEN");
-    const profile = await models.Profile.exists({
+    const profile = await Profile.findOne({
       _id: current.profileId,
       currentReviewId: current._id,
-    }).session(session);
+    })
+      .session(session)
+      .lean();
     if (!profile || current.status !== "pending") throw new ApiError(409, "REVIEW_NOT_PENDING");
-    const decided = await models.Review.findOneAndUpdate(
+    // Serialize the decision with moderation and role changes, even for a restricted member.
+    const member = await Users.findOneAndUpdate(
+      { _id: new Types.ObjectId(current.profileId) },
+      { $inc: { onboardingMutationVersion: 1 } },
+      { session, returnDocument: "after" },
+    );
+    if (!member) throw new ApiError(404, "USER_NOT_FOUND");
+    const now = clock.now();
+    if (status === "approved") {
+      await validateSubmission(profile, member.dateOfBirth, now, session, profileSettings);
+      if (!current.verificationSelfieId) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+      const selfie = await MediaAsset.updateOne(
+        {
+          ...attachedSelfie(current.profileId, current.verificationSelfieId),
+          $or: [{ deleteAfter: { $exists: false } }, { deleteAfter: { $gt: now } }],
+        },
+        { $unset: { deleteAfter: 1 } },
+        { session },
+      );
+      if (!selfie.matchedCount) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+    }
+    const decided = await ProfileReview.findOneAndUpdate(
       { _id: current._id, status: "pending" },
-      { $set: { status, reason, reviewedByUserId: actorId, decidedAt: services.now() } },
+      { $set: { status, reason, reviewedByUserId: actorId, decidedAt: now } },
       { session, runValidators: true, returnDocument: "after" },
     ).lean();
     if (!decided) throw new ApiError(409, "REVIEW_NOT_PENDING");
+    if (
+      member.role === "member" &&
+      account.unrestrictedMemberStates.some((state) => state === (member.status ?? "active"))
+    ) {
+      await Users.updateOne(
+        { _id: member._id },
+        { $set: { status }, $currentDate: { updatedAt: true } },
+        { session },
+      );
+    }
     return decided;
   });
   return presentReview(review);

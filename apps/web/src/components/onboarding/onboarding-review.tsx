@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import type { ProfileStep } from "./onboarding-config";
 import { ageInIndia, genderLabels, intentionLabels, type ProfilePreview } from "./onboarding-draft";
-import { PhotoPreview } from "./onboarding-media";
+import { ProfilePhoto } from "./onboarding-media";
 
 const birthDateFormat = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "long",
@@ -74,7 +74,7 @@ export function ProfileReview({
       <div className="mb-5 flex items-center gap-4 [@container(max-width:12rem)]:flex-col [@container(max-width:12rem)]:items-start">
         {profilePicture && (
           <div className="relative h-[73px] w-[65px] shrink-0 overflow-hidden rounded-lg bg-muted">
-            <PhotoPreview file={profilePicture} alt="Main profile photo" />
+            <ProfilePhoto photo={profilePicture} alt="Main profile photo" />
           </div>
         )}
         <p className="min-w-0 text-2xl font-medium tracking-tight wrap-anywhere">
@@ -119,9 +119,12 @@ export function ProfileReview({
         </p>
         {media.length > 0 && (
           <ul className="mt-3 grid grid-cols-3 gap-2">
-            {media.map(({ id, file }, index) => (
-              <li className="relative aspect-square overflow-hidden rounded-lg bg-muted" key={id}>
-                <PhotoPreview file={file} alt={`Gallery photo ${index + 1}`} />
+            {media.map((photo, index) => (
+              <li
+                className="relative aspect-square overflow-hidden rounded-lg bg-muted"
+                key={photo.id}
+              >
+                <ProfilePhoto photo={photo} alt={`Gallery photo ${index + 1}`} />
               </li>
             ))}
           </ul>
@@ -142,9 +145,15 @@ export function ProfileReview({
 export function SubmissionPreview({
   profile,
   onBack,
+  onSubmit,
+  pending,
+  disabled,
 }: {
   profile: ProfilePreview;
   onBack: () => void;
+  onSubmit: () => void;
+  pending: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex flex-col items-center gap-4 pb-8 text-center">
@@ -152,7 +161,7 @@ export function SubmissionPreview({
         <Eye className="size-7" aria-hidden="true" />
       </div>
       <Badge variant="outline" className="uppercase tracking-widest text-primary">
-        Local preview
+        Ready for review
       </Badge>
       <h1 tabIndex={-1} className="text-[1.75rem] font-semibold tracking-tight focus:outline-none">
         Your submission preview
@@ -178,8 +187,18 @@ export function SubmissionPreview({
       </Dialog>
       <Button
         type="button"
+        size="lg"
+        className="h-auto min-h-11 w-full py-2 whitespace-normal"
+        disabled={pending || disabled}
+        onClick={onSubmit}
+      >
+        {pending ? "Submitting…" : "Submit for review"}
+      </Button>
+      <Button
+        type="button"
         variant="ghost"
         className="h-auto min-h-11 whitespace-normal"
+        disabled={pending || disabled}
         onClick={onBack}
       >
         Back to review

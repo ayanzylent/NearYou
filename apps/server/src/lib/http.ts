@@ -14,6 +14,11 @@ export class ApiError extends Error {
   }
 }
 
+export function expectedRevision(header: string | undefined) {
+  if (header === undefined) throw new ApiError(428, "REVISION_REQUIRED");
+  return Number(header.slice(1, -1));
+}
+
 export async function sendPrivateImage(
   reply: FastifyReply,
   storage: MediaStore,

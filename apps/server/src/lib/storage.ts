@@ -1,42 +1,139 @@
-import type { Readable } from "node:stream";
+import { addAbortSignal, type Readable } from "node:stream";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
-import type { IntegrationConfig } from "../config/env.js";
-import { maxR2RequestTime } from "../constants/domain.js";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { Constants } from "../plugins/constants.plugin.js";
+import type { Env } from "../plugins/env.plugin.js";
+
+export interface HeaderObject {
+  contentType: string;
+  sizeBytes: number;
+  etag: string;
+  bytes: Buffer;
+}
 
 export interface MediaStore {
-  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  presignPut(input: {
+    key: string;
+    contentType: string;
+    sizeBytes: number;
+    createdAt: Date;
+  }): Promise<{ putUrl: string; headers: Record<string, string> }>;
+  readHeader(key: string, maxBytes: number): Promise<HeaderObject | null>;
   get(key: string): Promise<Readable>;
   delete(key: string): Promise<void>;
 }
 
-export function createR2Store(config: IntegrationConfig): MediaStore {
-  const client = new S3Client({
+interface R2Credentials {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+function createR2Client({ accountId, accessKeyId, secretAccessKey }: R2Credentials) {
+  return new S3Client({
     region: "auto",
-    endpoint: `https://${config.r2AccountId}.r2.cloudflarestorage.com`,
+    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
     requestChecksumCalculation: "WHEN_REQUIRED",
-    credentials: {
-      accessKeyId: config.r2AccessKeyId,
-      secretAccessKey: config.r2SecretAccessKey,
-    },
+    credentials: { accessKeyId, secretAccessKey },
   });
-  const bucket = config.r2Bucket;
+}
+
+function parseTotalSize(contentRange: string | undefined, contentLength: number | undefined) {
+  const match = contentRange?.match(/^bytes \d+-\d+\/(\d+)$/);
+  if (match) return Number(match[1]);
+  return contentLength;
+}
+
+async function readBoundedBytes(body: Readable, maxBytes: number, timeoutMs: number) {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of addAbortSignal(AbortSignal.timeout(timeoutMs), body)) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    const remaining = maxBytes - total;
+    if (remaining <= 0) break;
+    if (buffer.byteLength >= remaining) {
+      chunks.push(buffer.subarray(0, remaining));
+      total += remaining;
+      body.destroy();
+      break;
+    }
+    chunks.push(buffer);
+    total += buffer.byteLength;
+  }
+  return Buffer.concat(chunks, total);
+}
+
+export function createR2Store(
+  env: Pick<Env, "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "R2_BUCKET">,
+  {
+    maxR2RequestTime,
+    mediaUploadPutLifetime,
+  }: Pick<Constants["media"], "maxR2RequestTime" | "mediaUploadPutLifetime">,
+): MediaStore {
+  const bucket = env.R2_BUCKET;
+  const client = createR2Client({
+    accountId: env.R2_ACCOUNT_ID,
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+  });
 
   return {
-    async put(key, body, contentType) {
-      await client.send(
+    async presignPut({ key, contentType, sizeBytes, createdAt }) {
+      const putUrl = await getSignedUrl(
+        client,
         new PutObjectCommand({
           Bucket: bucket,
           Key: key,
-          Body: body,
           ContentType: contentType,
+          ContentLength: sizeBytes,
+          IfNoneMatch: "*",
         }),
-        { abortSignal: AbortSignal.timeout(maxR2RequestTime) },
+        {
+          signingDate: createdAt,
+          expiresIn: mediaUploadPutLifetime / 1000,
+          signableHeaders: new Set(["content-length", "content-type", "if-none-match"]),
+        },
       );
+      return { putUrl, headers: { "Content-Type": contentType, "If-None-Match": "*" } };
+    },
+    async readHeader(key, maxBytes) {
+      try {
+        const object = await client.send(
+          new GetObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Range: `bytes=0-${maxBytes - 1}`,
+          }),
+          { abortSignal: AbortSignal.timeout(maxR2RequestTime) },
+        );
+        if (!object.Body || !("pipe" in object.Body)) throw new Error("Invalid R2 response body.");
+        const sizeBytes = parseTotalSize(object.ContentRange, object.ContentLength);
+        if (sizeBytes === undefined || !object.ETag || !object.ContentType) {
+          object.Body.destroy();
+          throw new Error("Invalid R2 object metadata.");
+        }
+        const bytes = await readBoundedBytes(object.Body, maxBytes, maxR2RequestTime);
+        return {
+          sizeBytes,
+          etag: object.ETag,
+          contentType: object.ContentType,
+          bytes,
+        };
+      } catch (error) {
+        if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404) {
+          return null;
+        }
+        if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 416) {
+          return { sizeBytes: 0, etag: "", contentType: "", bytes: Buffer.alloc(0) };
+        }
+        throw error;
+      }
     },
     async get(key) {
       const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), {

@@ -218,9 +218,21 @@ export function DetailsFields({ errors }: { errors: StepErrors }) {
         <BirthDatePicker
           {...fieldAttributes("date-of-birth", errors.dateOfBirth)}
           value={draft.dateOfBirth}
-          onChange={(dateOfBirth) => update({ dateOfBirth })}
+          onChange={(dateOfBirth) => update({ dateOfBirth, adultConfirmed: false })}
         />
       </Field>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="adult-confirmed" className="min-h-11 cursor-pointer leading-normal">
+          <Checkbox
+            {...fieldAttributes("adult-confirmed", errors.adultConfirmed)}
+            checked={draft.adultConfirmed}
+            onCheckedChange={(checked) => update({ adultConfirmed: checked === true })}
+          />
+          I confirm that I am at least 18 years old.
+          <RequiredMark />
+        </Label>
+        <FieldError id="adult-confirmed-error" message={errors.adultConfirmed} />
+      </div>
       <Choices
         name="gender"
         legend="Your gender"

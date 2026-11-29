@@ -29,6 +29,7 @@ function capturePhoto(video: HTMLVideoElement) {
 export function SelfieFields({ error }: { error?: string }) {
   const { draft, update } = useOnboardingDraft();
   const selfie = draft.verificationSelfie;
+  const hasSelfie = Boolean(selfie) || draft.hasSavedSelfie;
   const [mode, setMode] = useState<"idle" | "opening" | "live" | "capturing">("idle");
   const [ready, setReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
@@ -125,7 +126,7 @@ export function SelfieFields({ error }: { error?: string }) {
     }
   }
 
-  const showGuide = mode === "live" || !selfie;
+  const showGuide = mode === "live" || !hasSelfie;
   const message = cameraError || error;
   const errorAttributes = {
     "aria-invalid": Boolean(message),
@@ -148,6 +149,10 @@ export function SelfieFields({ error }: { error?: string }) {
         {mode !== "live" &&
           (selfie ? (
             <PhotoPreview file={selfie} alt="Your private verification selfie" />
+          ) : draft.hasSavedSelfie ? (
+            <div className="grid size-full place-content-center p-6 text-center text-muted-foreground">
+              Your private selfie is saved.
+            </div>
           ) : (
             <Image
               src="/images/member-selfie.jpg"
@@ -180,8 +185,8 @@ export function SelfieFields({ error }: { error?: string }) {
             {...errorAttributes}
             onClick={startCamera}
           >
-            {selfie ? <RotateCcw aria-hidden="true" /> : <Camera aria-hidden="true" />}
-            {selfie ? "Retake selfie" : "Open camera"}
+            {hasSelfie ? <RotateCcw aria-hidden="true" /> : <Camera aria-hidden="true" />}
+            {hasSelfie ? "Retake selfie" : "Open camera"}
           </Button>
         ) : (
           <>

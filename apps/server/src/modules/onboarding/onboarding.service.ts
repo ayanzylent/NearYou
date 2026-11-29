@@ -1,308 +1,325 @@
-import { type ClientSession, Types } from "mongoose";
-import {
-  maxGalleryImages,
-  selfieDraftLifetime,
-  uploadLifetime,
-  type uploadSlots,
-} from "../../constants/domain.js";
-import type { Models } from "../../db/models/index.js";
-import type { Database } from "../../lib/database.js";
+import mongoose, { type ClientSession, Types } from "mongoose";
+import { MediaAsset } from "../../db/models/media-asset.model.js";
+import { Profile } from "../../db/models/profile.model.js";
+import { ProfileReview } from "../../db/models/profile-review.model.js";
+import { Users } from "../../db/models/user.model.js";
+import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
-import { normalizedContentType, normalizeImage } from "../../lib/image.js";
-import type { AuthenticatedUser } from "../../middleware/access.js";
-import type { Services } from "../../types/services.js";
-import { presentReview } from "../profile-review/profile-review.service.js";
-import type { DetailsInput } from "./onboarding.schema.js";
+import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
+import { lockAccountActor } from "../../middleware/permissions.middleware.js";
+import type { Constants, MediaKind, UploadSlot } from "../../plugins/constants.plugin.js";
+import {
+  attachedPhoto,
+  attachedSelfie,
+  hasPreferences,
+  presentReview,
+  validateSubmission,
+} from "../profile-review/profile-review.service.js";
+import type { DetailsInput, OnboardingStep } from "./onboarding.schema.js";
 
-type Profile = NonNullable<Awaited<ReturnType<typeof loadProfile>>>;
-type Review = NonNullable<Awaited<ReturnType<typeof loadReview>>>;
-type UploadSlot = (typeof uploadSlots)[number];
+type Draft = Awaited<ReturnType<typeof loadDraft>>;
+type ReviewStatus = NonNullable<Draft["review"]>["status"];
+type UploadTarget = { ownerId: string; revision: number; slot: UploadSlot; replace?: string };
 
-function loadProfile(models: Models, id: string, session?: ClientSession) {
-  return models.Profile.findById(id, null, { session }).lean().exec();
+async function loadDraft(ownerId: string, session?: ClientSession) {
+  const profile = await Profile.findById(ownerId, null, { session }).lean().exec();
+  const review = profile?.currentReviewId
+    ? await ProfileReview.findOne({ _id: profile.currentReviewId, profileId: profile._id }, null, {
+        session,
+      })
+        .lean()
+        .exec()
+    : null;
+  return { profile, review };
 }
 
-function loadReview(models: Models, id: Types.ObjectId, session?: ClientSession) {
-  return models.Review.findById(id, null, { session }).lean().exec();
-}
-
-const indiaCalendar = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Kolkata",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-export function validateBirthDate(value: string, now: Date) {
-  const dob = new Date(`${value}T00:00:00.000Z`);
-  if (
-    !Number.isFinite(dob.valueOf()) ||
-    dob.toISOString().slice(0, 10) !== value ||
-    value < "0001"
-  ) {
-    throw new ApiError(422, "INVALID_BIRTH_DATE");
-  }
-  const parts = indiaCalendar.formatToParts(now);
-  const year = parts.find(({ type }) => type === "year")?.value;
-  const month = parts.find(({ type }) => type === "month")?.value;
-  const day = parts.find(({ type }) => type === "day")?.value;
-  if (value > `${year}-${month}-${day}`) throw new ApiError(422, "INVALID_BIRTH_DATE");
-  const latestAdultBirthDate = `${Number(year) - 18}-${month}-${day}`;
-  if (value > latestAdultBirthDate) throw new ApiError(422, "ADULT_REQUIRED");
-}
-
-async function currentReview(models: Models, profile: Profile | null, session?: ClientSession) {
-  return profile?.currentReviewId ? loadReview(models, profile.currentReviewId, session) : null;
-}
-
-function assertEditable(profile: Profile | null, review: Review | null, revision: number) {
+async function loadEditableDraft(ownerId: string, revision: number, session?: ClientSession) {
+  const draft = await loadDraft(ownerId, session);
+  const { profile, review } = draft;
   if ((profile?.revision ?? 0) !== revision) throw new ApiError(412, "STALE_REVISION");
   if (review?.status === "pending" || review?.status === "approved") {
     throw new ApiError(409, "PROFILE_LOCKED");
   }
+  return draft;
 }
 
-async function assertActive(users: Database["users"], id: string, session: ClientSession) {
-  const user = await users.findOne({ _id: new Types.ObjectId(id) }, { session });
+function draftSelfie({ profile, review }: Draft) {
+  const id = profile?.verificationSelfieId;
+  if (id && (review?.status !== "changes_requested" || !id.equals(review.verificationSelfieId))) {
+    return id;
+  }
+}
+
+function nextOnboardingStep({
+  reviewStatus,
+  hasDetails,
+  hasPreferences,
+  hasProfilePicture,
+  hasVerificationSelfie,
+}: {
+  reviewStatus?: ReviewStatus;
+  hasDetails: boolean;
+  hasPreferences: boolean;
+  hasProfilePicture: boolean;
+  hasVerificationSelfie: boolean;
+}): OnboardingStep {
+  if (reviewStatus === "approved") return "approved";
+  if (reviewStatus === "pending") return "under-review";
+  if (!hasDetails) return "details";
+  if (!hasPreferences) return "preferences";
+  if (!hasProfilePicture) return "photo";
+  return hasVerificationSelfie ? "review" : "verification";
+}
+
+export function getSnapshot(ownerId: string, constants: Constants) {
+  return mongoose.connection.transaction((session) => readSnapshot(ownerId, session, constants), {
+    readConcern: { level: "snapshot" },
+  });
+}
+
+export async function readSnapshot(ownerId: string, session: ClientSession, constants: Constants) {
+  const user = await Users.findOne({ _id: new Types.ObjectId(ownerId) }, { session });
   if (!user) throw new ApiError(401, "SIGN_IN_REQUIRED");
-  if (user.status && user.status !== "active") throw new ApiError(403, "ACCOUNT_RESTRICTED");
-  return user;
-}
-
-function hasDatingDetails(profile: Profile | null) {
-  return Boolean(profile?.gender && profile.preferences);
-}
-
-function hasFreshSelfie(profile: Profile, review: Review | null) {
-  return Boolean(
-    profile.verificationSelfieId &&
-      (review?.status !== "changes_requested" ||
-        !profile.verificationSelfieId.equals(review.verificationSelfieId)),
-  );
-}
-
-export async function getSnapshot(services: Services, user: AuthenticatedUser) {
+  if (user.role !== "member") throw new ApiError(403, "ROLE_FORBIDDEN");
   const status = user.status ?? "active";
-  if (status !== "active") {
+  if (!constants.account.unrestrictedMemberStates.some((state) => state === status)) {
     return { status, nextStep: "restricted" as const };
   }
-  const { models } = services.database;
-  const profile = await loadProfile(models, user._id.toHexString());
-  const review = await currentReview(models, profile);
-  let nextStep: "details" | "photo" | "verification" | "review" | "under-review" | "approved" =
-    "details";
-  if (review?.status === "approved") {
-    nextStep = "approved";
-  } else if (review?.status === "pending") {
-    nextStep = "under-review";
-  } else if (profile && hasDatingDetails(profile)) {
-    nextStep = !profile.profilePicture
-      ? "photo"
-      : hasFreshSelfie(profile, review)
-        ? "review"
-        : "verification";
+  const draft = await loadDraft(ownerId, session);
+  const { profile, review } = draft;
+  const now = clock.now();
+  const adult = adultMemberAge(user.dateOfBirth, now, constants.profile) !== undefined;
+  if (review?.status === "approved" && (!adult || status !== "approved")) {
+    return { status, nextStep: "restricted" as const };
   }
+  const locked = review?.status === "approved" || review?.status === "pending";
+  const selfieId = locked ? review.verificationSelfieId : draftSelfie(draft);
+  const hasVerificationSelfie = Boolean(
+    selfieId &&
+      (await MediaAsset.exists({
+        ...attachedSelfie(ownerId, selfieId),
+        ...(locked ? {} : { deleteAfter: { $gt: now } }),
+      }).session(session)),
+  );
+  const profilePicture = profile?.profilePicture;
+  const hasProfilePicture = Boolean(
+    profilePicture &&
+      (locked ||
+        (await MediaAsset.exists({
+          _id: profilePicture,
+          ...attachedPhoto(ownerId),
+        }).session(session))),
+  );
+  const preferences = profile?.preferences ?? undefined;
+  const validPreferences = hasPreferences(preferences, constants.profile);
   return {
     status,
-    nextStep,
-    launchNeighborhood: services.config.launchNeighborhood,
+    nextStep: nextOnboardingStep({
+      reviewStatus: review?.status,
+      hasDetails: adult && Boolean(profile?.gender),
+      hasPreferences: validPreferences,
+      hasProfilePicture,
+      hasVerificationSelfie,
+    }),
     revision: profile?.revision ?? 0,
     details: {
       name: user.name,
-      dateOfBirth: user.dateOfBirth ?? undefined,
+      dateOfBirth: adult ? user.dateOfBirth : undefined,
       gender: profile?.gender ?? undefined,
-      preferences: profile?.preferences ?? undefined,
+      preferences: validPreferences ? preferences : undefined,
       bio: profile?.bio ?? undefined,
       interests: profile?.interests ?? [],
       relationshipIntention: profile?.relationshipIntention ?? undefined,
     },
-    profilePicture: profile?.profilePicture?.toHexString(),
-    media: profile?.media.map((id) => id.toHexString()) ?? [],
-    hasVerificationSelfie: profile ? hasFreshSelfie(profile, review) : false,
+    profilePicture: hasProfilePicture ? profilePicture?.toHexString() : undefined,
+    media: profile?.media?.map((id) => id.toHexString()) ?? [],
+    hasVerificationSelfie,
     review: review ? presentReview(review) : undefined,
   };
 }
 
 export async function saveDetails(
-  services: Services,
-  id: string,
+  ownerId: string,
   revision: number,
   details: DetailsInput,
+  constants: Constants,
 ) {
-  validateBirthDate(details.dateOfBirth, services.now());
+  validateBirthDate(details.dateOfBirth, clock.now(), constants.profile);
   const name = details.name.trim();
   if (!name) throw new ApiError(422, "INVALID_NAME");
   const range = details.preferences?.ageRange;
   if (range && range.min > range.max) throw new ApiError(422, "INVALID_AGE_RANGE");
 
-  const { connection, models, users } = services.database;
-  return connection.transaction(async (session) => {
-    await assertActive(users, id, session);
-    const profile = await loadProfile(models, id, session);
-    assertEditable(profile, await currentReview(models, profile, session), revision);
-    const user = await users.findOneAndUpdate(
-      { _id: new Types.ObjectId(id) },
+  return mongoose.connection.transaction(async (session) => {
+    await lockAccountActor(ownerId, session, constants.account, "member");
+    const { profile } = await loadEditableDraft(ownerId, revision, session);
+    await Users.updateOne(
+      { _id: new Types.ObjectId(ownerId) },
       { $set: { name, dateOfBirth: details.dateOfBirth }, $currentDate: { updatedAt: true } },
-      { session, returnDocument: "after" },
+      { session },
     );
-    if (!user) throw new ApiError(401, "SIGN_IN_REQUIRED");
 
-    // Each PUT carries the current details form. Optional values may be filled in later.
     const { gender, preferences, bio, relationshipIntention, interests } = details;
     if (!profile) {
-      await models.Profile.create(
-        [{ _id: id, gender, preferences, bio, relationshipIntention, interests }],
+      await Profile.create(
+        [
+          {
+            _id: ownerId,
+            gender,
+            preferences,
+            bio: bio ?? undefined,
+            relationshipIntention: relationshipIntention ?? undefined,
+            interests: interests ?? [],
+          },
+        ],
         { session },
       );
     } else {
-      await models.Profile.updateOne(
-        { _id: id, revision },
+      const unset = {
+        ...(bio === null && { bio: 1 }),
+        ...(relationshipIntention === null && { relationshipIntention: 1 }),
+      };
+      await Profile.updateOne(
+        { _id: ownerId, revision },
         {
-          $set: { gender, preferences, bio, relationshipIntention, interests },
+          $set: {
+            gender,
+            preferences,
+            bio: bio ?? undefined,
+            relationshipIntention: relationshipIntention ?? undefined,
+            interests: interests === null ? [] : interests,
+          },
+          ...(Object.keys(unset).length > 0 && { $unset: unset }),
           $inc: { revision: 1 },
         },
         { session, runValidators: true },
       );
     }
-    return user;
+    return readSnapshot(ownerId, session, constants);
   });
 }
 
 async function queueRemoval(
-  models: Models,
+  ownerId: string,
+  kind: MediaKind,
   ids: Types.ObjectId[],
   now: Date,
   session: ClientSession,
 ) {
   if (!ids.length) return;
-  await models.Media.updateMany(
-    { _id: { $in: ids }, state: "attached" },
+  await MediaAsset.updateMany(
+    { _id: { $in: ids }, ownerId, kind, state: "attached" },
     { $set: { state: "delete_pending", deleteAfter: now } },
     { session },
   );
 }
 
-export async function uploadMedia(
-  services: Services,
-  ownerId: string,
-  revision: number,
-  slot: UploadSlot,
-  bytes: Buffer,
+export async function loadUploadDraft(
+  { ownerId, revision, slot, replace }: UploadTarget,
+  session: ClientSession,
+  constants: Constants,
 ) {
-  const { connection, models, users } = services.database;
-  const check = async (session?: ClientSession) => {
-    const profile = await loadProfile(models, ownerId, session);
-    const review = await currentReview(models, profile, session);
-    assertEditable(profile, review, revision);
-    if (!profile) throw new ApiError(409, "DETAILS_REQUIRED");
-    if (slot === "gallery" && profile.media.length >= maxGalleryImages) {
-      throw new ApiError(409, "GALLERY_FULL");
-    }
-    return { profile, review };
-  };
-  await check();
-  const normalized = await normalizeImage(bytes);
-  const assetId = new Types.ObjectId();
-  const kind = slot === "verification-selfie" ? "verification_selfie" : "profile_photo";
-  const objectKey = `${kind}/${assetId.toHexString()}.jpg`;
-  const now = services.now();
-  await models.Media.create({
-    _id: assetId,
-    ownerId,
-    kind,
-    objectKey,
-    contentType: normalizedContentType,
-    sizeBytes: normalized.byteLength,
-    state: "uploading",
-    createdAt: now,
-    deleteAfter: new Date(now.getTime() + uploadLifetime),
-  });
-  try {
-    await services.storage.put(objectKey, normalized, normalizedContentType);
-  } catch {
-    throw new ApiError(503, "MEDIA_UNAVAILABLE");
+  if (replace && slot !== "gallery") throw new ApiError(422, "INVALID_GALLERY_REPLACEMENT");
+  const { profile, review } = await loadEditableDraft(ownerId, revision, session);
+  if (!profile) throw new ApiError(409, "DETAILS_REQUIRED");
+  const replacement = replace ? profile.media?.find((image) => image.equals(replace)) : undefined;
+  if (replace && !replacement) throw new ApiError(422, "INVALID_GALLERY_REPLACEMENT");
+  if (
+    slot === "gallery" &&
+    !replacement &&
+    (profile.media?.length ?? 0) >= constants.profile.maxGalleryImages
+  ) {
+    throw new ApiError(409, "GALLERY_FULL");
   }
+  return { profile, review, replacement };
+}
 
-  await connection.transaction(async (session) => {
-    await assertActive(users, ownerId, session);
-    const { profile, review } = await check(session);
-    const deleteAfter = new Date(services.now().getTime() + selfieDraftLifetime);
-    const attachment = await models.Media.updateOne(
-      { _id: assetId, state: "uploading", deleteAfter: { $gt: services.now() } },
-      kind === "verification_selfie"
-        ? { $set: { state: "attached", deleteAfter } }
-        : { $set: { state: "attached" }, $unset: { deleteAfter: 1 } },
-      { session },
-    );
-    if (!attachment.matchedCount) throw new ApiError(409, "UPLOAD_EXPIRED");
-    const replacement =
-      slot === "profile-picture" ? profile.profilePicture : profile.verificationSelfieId;
-    const field = slot === "profile-picture" ? "profilePicture" : "verificationSelfieId";
-    await models.Profile.updateOne(
-      { _id: ownerId, revision },
-      slot === "gallery"
-        ? { $push: { media: assetId }, $inc: { revision: 1 } }
-        : { $set: { [field]: assetId }, $inc: { revision: 1 } },
-      { session, runValidators: true },
-    );
-    if (slot !== "gallery" && replacement && !replacement.equals(review?.verificationSelfieId)) {
-      await queueRemoval(models, [replacement], services.now(), session);
+export async function attachUpload(
+  target: UploadTarget,
+  assetId: Types.ObjectId,
+  attachedAt: Date,
+  session: ClientSession,
+  constants: Constants,
+) {
+  const { ownerId, revision, slot } = target;
+  const {
+    profile,
+    review,
+    replacement: galleryReplacement,
+  } = await loadUploadDraft(target, session, constants);
+  const kind = slot === "verification-selfie" ? "verification_selfie" : "profile_photo";
+  const update = { $inc: { revision: 1 } };
+  const options = { session, runValidators: true };
+  const filter = { _id: ownerId, revision };
+  let replacement = galleryReplacement;
+  if (slot === "gallery") {
+    if (galleryReplacement) {
+      const media = profile.media.map((image) =>
+        image.equals(galleryReplacement) ? assetId : image,
+      );
+      await Profile.updateOne(filter, { ...update, $set: { media } }, options);
+    } else {
+      await Profile.updateOne(filter, { ...update, $push: { media: assetId } }, options);
     }
-  });
+  } else {
+    const field = slot === "profile-picture" ? "profilePicture" : "verificationSelfieId";
+    replacement = profile[field] ?? undefined;
+    await Profile.updateOne(filter, { ...update, $set: { [field]: assetId } }, options);
+  }
+  if (replacement && !replacement.equals(review?.verificationSelfieId)) {
+    await queueRemoval(ownerId, kind, [replacement], attachedAt, session);
+  }
 }
 
 export async function updateGallery(
-  services: Services,
   ownerId: string,
   revision: number,
   media: string[],
+  constants: Constants,
 ) {
-  const { connection, models, users } = services.database;
-  await connection.transaction(async (session) => {
-    await assertActive(users, ownerId, session);
-    const profile = await loadProfile(models, ownerId, session);
-    assertEditable(profile, await currentReview(models, profile, session), revision);
+  return mongoose.connection.transaction(async (session) => {
+    await lockAccountActor(ownerId, session, constants.account, "member");
+    const { profile } = await loadEditableDraft(ownerId, revision, session);
     if (!profile) throw new ApiError(409, "DETAILS_REQUIRED");
-    const currentIds = new Set(profile.media.map((id) => id.toHexString()));
+    const currentMedia = profile.media ?? [];
+    const currentIds = new Set(currentMedia.map((id) => id.toHexString()));
     if (media.some((id) => !currentIds.has(id))) throw new ApiError(422, "INVALID_GALLERY");
     const retained = new Set(media);
-    await models.Profile.updateOne(
+    await Profile.updateOne(
       { _id: ownerId, revision },
       { $set: { media }, $inc: { revision: 1 } },
       { session, runValidators: true },
     );
     await queueRemoval(
-      models,
-      profile.media.filter((id) => !retained.has(id.toHexString())),
-      services.now(),
+      ownerId,
+      "profile_photo",
+      currentMedia.filter((id) => !retained.has(id.toHexString())),
+      clock.now(),
       session,
     );
+    return readSnapshot(ownerId, session, constants);
   });
 }
 
-export async function getOwnerImage(services: Services, ownerId: string, id: string) {
-  const { models } = services.database;
-  const profile = await models.Profile.exists({
+export async function getOwnerImage(ownerId: string, id: string) {
+  const profile = await Profile.exists({
     _id: ownerId,
     $or: [{ profilePicture: id }, { media: id }],
   });
   if (!profile) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  const asset = await models.Media.findOne({
+  const asset = await MediaAsset.findOne({
     _id: id,
-    ownerId,
-    kind: "profile_photo",
-    state: "attached",
+    ...attachedPhoto(ownerId),
   }).lean();
   if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
   return asset;
 }
 
-export async function submitProfile(services: Services, id: string, revision: number) {
-  const { connection, models, users } = services.database;
-  return connection.transaction(async (session) => {
-    const user = await assertActive(users, id, session);
-    const existing = await models.Review.findOne(
-      { profileId: id, submittedRevision: revision },
+export async function submitProfile(ownerId: string, revision: number, constants: Constants) {
+  return mongoose.connection.transaction(async (session) => {
+    const user = await lockAccountActor(ownerId, session, constants.account, "member");
+    const existing = await ProfileReview.findOne(
+      { profileId: ownerId, submittedRevision: revision },
       null,
       {
         session,
@@ -310,26 +327,16 @@ export async function submitProfile(services: Services, id: string, revision: nu
     ).lean();
     if (existing) return presentReview(existing);
 
-    const profile = await loadProfile(models, id, session);
-    const review = await currentReview(models, profile, session);
-    assertEditable(profile, review, revision);
-    if (
-      !profile ||
-      !user.dateOfBirth ||
-      !hasDatingDetails(profile) ||
-      !profile.profilePicture ||
-      !profile.verificationSelfieId ||
-      !hasFreshSelfie(profile, review)
-    ) {
-      throw new ApiError(422, "PROFILE_INCOMPLETE");
-    }
-    const now = services.now();
-    const selfie = await models.Media.updateOne(
+    const draft = await loadEditableDraft(ownerId, revision, session);
+    const { profile, review } = draft;
+    const now = clock.now();
+    if (!profile) throw new ApiError(422, "PROFILE_INCOMPLETE");
+    await validateSubmission(profile, user.dateOfBirth, now, session, constants.profile);
+    const selfieId = draftSelfie(draft);
+    if (!selfieId) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+    const selfie = await MediaAsset.updateOne(
       {
-        _id: profile.verificationSelfieId,
-        ownerId: id,
-        kind: "verification_selfie",
-        state: "attached",
+        ...attachedSelfie(ownerId, selfieId),
         deleteAfter: { $gt: now },
       },
       { $unset: { deleteAfter: 1 } },
@@ -337,20 +344,33 @@ export async function submitProfile(services: Services, id: string, revision: nu
     );
     if (!selfie.matchedCount) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
 
-    const newReview = new models.Review({
-      profileId: id,
+    const newReview = new ProfileReview({
+      profileId: ownerId,
       submittedRevision: revision,
       status: "pending",
-      verificationSelfieId: profile.verificationSelfieId,
+      verificationSelfieId: selfieId,
       submittedAt: now,
     });
     await newReview.save({ session });
-    await models.Profile.updateOne(
-      { _id: id, revision },
+    await Profile.updateOne(
+      { _id: ownerId, revision },
       { $set: { currentReviewId: newReview._id }, $inc: { revision: 1 } },
       { session },
     );
-    if (review) await queueRemoval(models, [review.verificationSelfieId], now, session);
+    await Users.updateOne(
+      { _id: user._id },
+      { $set: { status: "pending" }, $currentDate: { updatedAt: true } },
+      { session },
+    );
+    if (review) {
+      await queueRemoval(
+        ownerId,
+        "verification_selfie",
+        [review.verificationSelfieId],
+        now,
+        session,
+      );
+    }
     return presentReview(newReview.toObject());
   });
 }

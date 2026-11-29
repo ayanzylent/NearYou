@@ -4,7 +4,7 @@ A minimal TypeScript monorepo with a Next.js web app and a Fastify API, managed 
 
 ## Quick start
 
-Corepack must be available on your machine. The existing Node.js installation includes it. Run these commands from the repository root:
+Corepack must be available on your machine. The existing Node.js installation includes it. [Configure the API](#configure-the-api) before starting both apps. Run these commands from the repository root.
 
 ```powershell
 corepack pnpm install
@@ -16,21 +16,25 @@ Use your existing Node.js installation (Node.js **22.9 or newer**). The workspac
 - Web: <http://localhost:3000>
 - API health: <http://127.0.0.1:3001/health>
 
-No environment files are required for local development. The web app opens the account-creation page and does not require the API to be running. Press **Ctrl+C** in the root terminal to stop both apps.
+Use `corepack pnpm dev:web` to run just the sign-in page while setting up the API. Press **Ctrl+C** in the root terminal to stop both apps.
 
 ## Onboarding
 
-Run `corepack pnpm dev:web`, then open <http://localhost:3000> and select **Continue with Google** to open `/onboarding`.
+Start both apps with `corepack pnpm dev`, open <http://localhost:3000>, and select **Continue with Google**. A new member starts at `/onboarding`.
 
-Details, dating preferences (including optional bio and interests), profile photos, private verification, and review are the five steps. The submission preview uses the same URL. Use the form’s **Back** and **Continue** buttons to move between steps. Entries and photos stay in memory until you refresh or leave onboarding.
+Onboarding saves details, dating preferences, profile photos, and private verification as you advance. Returning to `/onboarding` resumes the draft. Confirm that you are at least 18, use a live camera on localhost or HTTPS for the private selfie, and submit your completed profile for review.
 
-The selfie step requires live camera capture on localhost or HTTPS. **Preview submission** shows a read-only snapshot in the browser. Google authentication, uploads, and moderation require the API integration.
+Staff and admins open `/staff/profile-reviews` to review submitted profiles and their private verification images. They can approve a profile or request changes with a reason. Members see that feedback in onboarding and take a fresh selfie before resubmitting. After approval, the member opens Chats and can use Discover.
 
-## Chat pages
+Admins open **Manage staff** at `/staff/team`. Add an active member using their verified Google sign-in email. Their account switches to staff tools. Removing staff access returns the account to the member role and preserves its profile and account status.
 
-Open <http://localhost:3000/chats> for the inbox, or <http://localhost:3000/chats/ananya> to go straight to a conversation. The three sample conversations also include Kavya and Meera. Phones and tablets show one screen at a time. At 1024px and wider, navigation, the inbox, and the conversation sit side by side.
+## Discover and chat
 
-The routes in `apps/web/src/app/(member)/chats` use the chat module in `apps/web/src/components/chat`. The pages use fictional messages. Sending text, inserting emoji, and confirming a block update the local chat session and reset on refresh. There is no messaging server or account connection.
+Configure the API and sign in at <http://localhost:3000/discover>. Discover and Chats require an active member with an approved current profile. To try both sides of the flow, use two approved members with compatible Discover preferences in separate browser profiles.
+
+Send an invitation from Discover. The recipient accepts it from Chats to open the thread. Text and emoji messages persist across reloads. Clear chat hides earlier messages from the member who clears them. Disconnect stops messages until a new invitation is accepted. Block also prevents new invitations. Staff review reports at `/staff/chat-reports`.
+
+The member API is under `/api/v1/user/chat`. Use the session cookie, and send the configured web `Origin` on writes. Use the same client UUID when retrying an invitation or a message. To catch up, fetch messages with `afterSeq`. For older history, use `beforeSeq`. A Clear chat retry should reuse the same `throughSeq` cutoff. The WebSocket endpoint at `/api/v1/user/chat/events` signals updates so the browser can fetch authorized data over HTTP.
 
 ## Web design
 
@@ -46,7 +50,9 @@ apps/
   server/    Fastify HTTP API
 ```
 
-Each app owns its dependencies, TypeScript configuration, and environment configuration. Biome provides linting and formatting using the root configuration. There are no shared application packages yet. The product brief is in `MANIFESTATION.md`. The web app provides local onboarding and sample chat pages.
+Each app owns its dependencies, TypeScript configuration, and environment configuration. Biome provides linting and formatting using the root configuration. There are no shared application packages yet. The product brief is in `MANIFESTATION.md`.
+
+Each feature folder under `apps/server/src/modules` contains four files named after the feature. The `.route.ts` file registers endpoints and hooks, `.schema.ts` defines API contracts, `.controller.ts` handles requests and responses, and `.service.ts` owns business rules and persistence. The server test suite checks this layout.
 
 The web app uses Next.js's supported Webpack mode for development and production builds. Turbopack's CSS worker failed to start in this Windows environment; Webpack works with the same Next.js version and requires no extra dependencies.
 
@@ -76,28 +82,31 @@ corepack pnpm install --frozen-lockfile
 
 ## Environment
 
-Copy the examples only when you need to change a default:
+Copy the web example if you need to change a default. Use the server example to configure the API locally.
 
 ```powershell
 Copy-Item apps/web/.env.example apps/web/.env.local
 Copy-Item apps/server/.env.example apps/server/.env
 ```
 
-| App    | Variable              | Default                 | Purpose                            |
-| ------ | --------------------- | ----------------------- | ---------------------------------- |
+| App    | Variable              | Default                 | Purpose                             |
+| ------ | --------------------- | ----------------------- | ----------------------------------- |
 | Web    | `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:3001` | API base URL for the health preview |
 | Web    | `API_INTERNAL_URL`    | `http://127.0.0.1:3001` | Fastify origin reachable by Next.js |
-| Server | `HOST`                | `127.0.0.1`             | Address on which Fastify listens   |
-| Server | `PORT`                | `3001`                  | API port                           |
-| Server | `WEB_ORIGIN`          | `http://localhost:3000` | Web origin allowed by browser CORS |
+| Server | `HOST`                | `127.0.0.1`             | Address on which Fastify listens    |
+| Server | `PORT`                | `3001`                  | API port                            |
+| Server | `WEB_ORIGIN`          | `http://localhost:3000` | Web origin allowed by browser CORS  |
 
 Restart development processes after environment changes. Next.js embeds `NEXT_PUBLIC_API_URL` into browser assets at build time, so rebuild the web app when changing it for production. Variables prefixed with `NEXT_PUBLIC_` are public; do not put secrets in them.
 
-The API loads its optional `.env` through Node's native environment-file support. Existing process environment variables take precedence. `PORT` must be an integer from 1 to 65535. `WEB_ORIGIN` is the public HTTP(S) origin used by the browser and Google sign-in. It has no credentials, path, or query.
+The API validates the complete startup environment with `@fastify/env` before listening. The server scripts run from `apps/server`, where Fastify loads `.env` by default. Process environment variables take precedence. If you invoke Node directly, run it from `apps/server` to load that file. `PORT` must be an integer from 1 to 65535. `WEB_ORIGIN` is the public HTTP(S) origin used by the browser and Google sign-in. It has no credentials, path, or query.
 
 For access from another device or a container, set an appropriate `HOST`, point `NEXT_PUBLIC_API_URL` to an API address reachable by that browser, and set `WEB_ORIGIN` to the actual web origin.
 
 ## API
+
+Set `NODE_ENV=development` or `NODE_ENV=test` in `apps/server/.env` to enable
+[Swagger UI](http://127.0.0.1:3001/docs/) and its [OpenAPI JSON](http://127.0.0.1:3001/docs/json).
 
 ```http
 GET /health
@@ -109,36 +118,72 @@ Returns HTTP `200` and:
 { "status": "ok" }
 ```
 
-This endpoint reports that the API process is responding. `GET /health/ready` returns 200 when onboarding services are initialized and MongoDB responds, or 503 otherwise.
+Once the API has started, `/health` reports that the process is responding. `GET /health/ready` returns 200 when MongoDB responds and 503 when it is unavailable. Missing or invalid environment settings cause the API process to exit before either endpoint becomes available.
 
-### Enable onboarding
+### Configure the API
 
-1. Set every commented onboarding variable in `apps/server/.env.example` in your local `apps/server/.env`. Use a MongoDB replica set or Atlas and a separate database for each environment. Fastify initializes the app collections and indexes at startup.
-2. Create a Google OAuth web client and register `http://localhost:3000/api/auth/callback/google` for local development. Register the callback under your configured `WEB_ORIGIN` for a deployment. Use a private R2 bucket and credentials scoped to that bucket with object read and write access. Set `LAUNCH_NEIGHBORHOOD` to the label the app should display.
-3. Start both apps with `corepack pnpm dev`. Browsers use the Next.js origin for `/api/auth/*` and `/api/v1/*`. Set `API_INTERNAL_URL` before building Next.js if Fastify runs at a different internal origin. With onboarding variables absent, `/health` is available and onboarding requests return 503.
+1. Set `MONGODB_URI`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET`. Use the values and formats shown in `apps/server/.env.example`. Use a MongoDB replica set or Atlas and a separate database for each environment. Fastify initializes the app collections and indexes at startup.
+2. Create a Google OAuth web client and register `http://localhost:3000/api/auth/callback/google` for local development. Register the callback under your configured `WEB_ORIGIN` for a deployment. Use a private R2 bucket and credentials scoped to that bucket with object read and write access.
+3. Start both apps with `corepack pnpm dev`. Browsers use the Next.js origin for `/api/auth/*` and `/api/v1/*`. Set `API_INTERNAL_URL` before building Next.js if Fastify runs at a different internal origin.
 
 ### Onboarding API
 
-Use Better Auth Google sign-in under `/api/auth/*`. Application JSON responses use `{ success, data?, error?, statusCode }`. Use the session cookie for application requests and send the configured `Origin` on mutations.
+Use Better Auth Google sign-in under `/api/auth/*`. `GET /api/auth/get-session` returns the signed-in user, including `role` and `status`. Members can read their onboarding and profile approval status from `GET /api/v1/user/onboarding`. Application JSON responses use `{ success, data?, error?, statusCode }`. Use the session cookie for application requests and send the configured `Origin` on mutations.
 
-The member API starts at `/api/v1/user/onboarding`. GET returns the current revision and next step. Supply that revision as a quoted `If-Match` header on each draft write and on submit, starting with `"0"` for a new profile. Reload after a 412 before editing again.
+The member API starts at `/api/v1/user/onboarding`. GET returns the current revision and next step for an unrestricted member. A restricted member receives `status` and `nextStep: "restricted"`. Supply the current revision as a quoted `If-Match` header on each draft write and on submit, starting with `"0"` for a new profile. Reload after a `412 STALE_REVISION` before editing again.
 
-- `PUT /details` accepts `name`, `dateOfBirth` (`YYYY-MM-DD`), `adultConfirmed: true`, and optional `gender`, `preferences: { genders, ageRange: { min, max } }`, `bio`, `interests`, and `relationshipIntention`. Gender and dating preferences are required at submission.
-- `POST /media/:slot` accepts one multipart field named `file`. Slots are `profile-picture`, `gallery`, and `verification-selfie`. Use `PUT /gallery` with `{ media: [...] }` to reorder or remove existing gallery images. The owner can fetch an attached dating image with `GET /media/:id`.
+- `PUT /details` accepts `name`, `dateOfBirth` (`YYYY-MM-DD`), `adultConfirmed: true`, and optional `gender`, `preferences: { genders, ageRange: { min, max } }`, `bio`, `interests`, and `relationshipIntention`. Omitted optional values are preserved. Send `null` to clear `bio`, `interests`, or `relationshipIntention`. Gender and dating preferences are required at submission.
+- `POST /media/uploads` accepts JSON `{ requestId, slot, replace?, contentType, sizeBytes }` and the current `If-Match` revision. Use a UUID for `requestId`. Slots are `profile-picture`, `gallery`, and `verification-selfie`. A gallery replacement includes the existing asset ID as `replace`. Send JPEG, PNG, or WebP up to 8 MiB. The returned `putUrl` and `headers` authorize a direct `PUT` of the raw file to private R2. The URL expires after 10 minutes. Keep the same request ID and parameters when retrying a reservation. The API allows 24 new reservations per member per 15 minutes and returns `429` with `Retry-After` at the limit.
+- `POST /media/uploads/:uploadId/complete` accepts `{}` with the reservation’s `If-Match` revision. The server inspects the first 64 KiB of the uploaded object in R2 to validate its size, type, magic bytes, and pixel bounds, attaches it to the profile, and returns `200` with `assetId`, `committedRevision`, and the onboarding `snapshot`. An attached upload replay returns the same asset and committed revision with the current snapshot. Start a new reservation on `410 UPLOAD_EXPIRED`, `413 IMAGE_TOO_LARGE`, `415 UNSUPPORTED_IMAGE`, or `422 INVALID_IMAGE`. On `409 UPLOAD_NOT_RECEIVED`, retry the direct `PUT` using the original valid URL. A `412` from R2’s `PUT` can mean the first write succeeded, so call the completion endpoint before retrying the file. `412 STALE_REVISION` from the API requires refreshing the draft.
+- Use `PUT /gallery` with `{ media: [...] }` to reorder or remove existing gallery images. The owner can fetch an attached profile or gallery photo with `GET /media/:id`. The member snapshot exposes whether a private selfie is saved. Staff can view the image during a current pending review.
 - `POST /submit` sends the draft for review. A resubmission requires a fresh selfie. The latest submitted selfie is kept until it is replaced by a new submission or the account is removed.
 - Staff use `GET /api/v1/admin/reviews` and `GET /api/v1/admin/reviews/:id`. The queue accepts `limit` (1–99) and the previous page’s `nextCursor` as `cursor`. A reviewer can fetch images from the current pending submission with `GET /api/v1/admin/reviews/:id/media/:assetId`. Submit `{ status, reason? }` to `POST /api/v1/admin/reviews/:id/decision` with `approved` or `changes_requested`. Requested changes require a reason.
-- Admins use `PATCH /api/v1/admin/users/:id/status` with `{ status, reasonCode?, statusUntil? }`. Send `under_review`, `suspended`, `banned`, or `restore`. Restrictions require one of `account_under_review`, `suspected_impersonation`, `spam`, or `community_guidelines_violation`. A suspension requires a future ISO timestamp. Restore and expiry recover the saved prior account state.
+- Admins use `GET /api/v1/admin/staff` to list staff and admins, `POST /api/v1/admin/staff` with `{ email }` to grant staff access, and `DELETE /api/v1/admin/staff/:id` to return a staff account to the member role. Use the previous page’s `nextCursor` as `cursor` to keep browsing the directory.
+- Admins use `PATCH /api/v1/admin/users/:id/status` with `{ status }`. Send `under_review`, `suspended`, `banned`, or `restore`. Restore returns the member to their current profile review status, or `active` if they have no review.
 
-Bootstrap staff after they sign in with Google. Use the Better Auth user ID from their account session.
+Bootstrap an admin after they sign in with Google. Use the Better Auth user ID from their account session. Grant admin roles through the operator command.
 
 ```powershell
 corepack pnpm --filter @dating/server staff:grant <userId> admin
 corepack pnpm --filter @dating/server account:remove <userId>
 ```
 
-The removal command deletes the account, sessions, profile, and reviews for that user and schedules their R2 images for deletion. The running API processes the cleanup queue.
+The removal command deletes the account, sessions, profile, and reviews for that user and schedules their R2 images for deletion. It also closes the member's conversations and cancels pending invitations. During the pilot, conversation history and abuse reports stay in MongoDB. The running API processes the media cleanup queue.
 
-Run backend tests with `corepack pnpm --filter @dating/server test`. Set `TEST_MONGODB_URI` to a development replica set to include the integration test. It creates a randomly named database, uses an in-memory storage adapter, and removes the test database afterward. Before rollout, verify the Google sign-in round trip and an upload and download using development R2 credentials.
+When upgrading an existing database, stop the old API before applying the account-status backfill. Use the new checkout and the target environment's MongoDB configuration. The first command reports proposed changes. The second applies them before you start the updated API and web app.
+
+```powershell
+corepack pnpm --filter @dating/server account:backfill-status
+corepack pnpm --filter @dating/server account:backfill-status --apply
+```
+
+The backfill preserves restrictions, can be rerun, and reports members whose review pointer or adult birth date needs attention. Those records do not receive the `approved` account status.
+
+Run backend tests with `corepack pnpm --filter @dating/server test`. Set `TEST_MONGODB_URI` to a development replica set to include the integration tests. They create randomly named databases, use an in-memory storage adapter, and remove the test databases afterward.
+
+### Configure direct uploads
+
+1. Use one private `R2_BUCKET` with public bucket access disabled.
+2. Configure CORS on `R2_BUCKET` for the exact `WEB_ORIGIN`, method `PUT`, and headers `Content-Type` and `If-None-Match`.
+3. Give Fastify `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` scoped to object read/write/delete on `R2_BUCKET`. Start with `R2_UPLOADS_ENABLED=false` while configuring, then enable `R2_UPLOADS_ENABLED=true`. The flag controls new reservations; previously reserved uploads can still finish, and reads and cleanup continue running.
+
+See [R2 API tokens](https://developers.cloudflare.com/r2/api/tokens/) and [CORS configuration](https://developers.cloudflare.com/r2/buckets/cors/).
+
+### Browser release checks
+
+Use a development Google OAuth client, a test member and staff account, and an isolated private R2 bucket. Run Chromium, Firefox, and mobile Safari. Use HTTPS or localhost for the camera.
+
+- Sign in, save a draft, and upload a large JPEG, a PNG/WebP, a gallery replacement, and a camera selfie. Verify in browser network tools that Fastify requests contain only JSON and that the R2 `PUT` carries the file. Confirm that client normalization strips EXIF and caps dimensions at 2048px, the saved photos load after refresh, and the selfie is visible to staff only during the pending review.
+- Use a fresh test reservation for each altered request. Change the body length, change the content type, or omit `If-None-Match` and confirm R2 rejects the `PUT`. Confirm that a repeated valid `PUT` returns `412`, an expired URL is rejected, and a disallowed web origin fails CORS. Use synthetic image fixtures while inspecting the signed requests.
+- Drop the response to a successful test `PUT`, retry, and confirm that completion attaches one asset and advances the draft revision once. Approve the account, verify chat access, then remove the test accounts and confirm cleanup removes test objects.
+
+## Render pilot
+
+Use `node scripts/start-render.mjs` as the existing Render web service’s start command after building both apps. The launcher starts Next.js on Render's public port and Fastify on `127.0.0.1:3001`. Provide the MongoDB, Google OAuth, session, and R2 settings in Render. Register `/api/auth/callback/google` under the service's HTTPS origin and set `WEB_ORIGIN` to that origin when using a custom domain.
+
+Deploy the API and web together, pass the isolated R2 browser checks, then enable `R2_UPLOADS_ENABLED=true` in the live API. Existing verified objects stay in `R2_BUCKET` and require no migration.
+
+Use two approved accounts to verify the invitation flow, live updates and message recovery after reconnect, and one-sided Clear chat on the deployed service. Check the idle wake and restart behavior before inviting pilot members. Define a permanent purge policy for messages and report evidence before opening public enrollment.
 
 ## Dependency versions
 
@@ -146,4 +191,4 @@ Next.js and Fastify were resolved from their latest stable releases on **4 Novem
 
 The scaffold uses Next.js **16.4.5**, React **19.3.1**, Fastify **5.12.8**, Tailwind CSS **4.3.4**, TypeScript **6.0.3**, Turborepo **2.11.10**, and Biome **2.6.4**.
 
-Turbo caches build outputs and successful checks locally. Development and production servers remain uncached. Each app can be built or deployed independently; hosting is not configured by this scaffold.
+Turbo caches build outputs and successful checks locally. Development and production servers remain uncached. Each app can be built or deployed independently.

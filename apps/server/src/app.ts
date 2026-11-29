@@ -1,56 +1,70 @@
-import Fastify, { LogController } from "fastify";
-import type { ServerConfig } from "./config/env.js";
-import { startMediaCleanup } from "./jobs/media-cleanup.js";
-import { openDatabase } from "./lib/database.js";
-import { createR2Store } from "./lib/storage.js";
-import { accountModerationRoutes } from "./modules/account-moderation/account-moderation.route.js";
-import { onboardingRoutes } from "./modules/onboarding/onboarding.route.js";
-import { profileReviewRoutes } from "./modules/profile-review/profile-review.route.js";
-import { authTransport, createAuth, registerAuth } from "./plugins/auth.js";
-import { registerHttp } from "./plugins/http.js";
-import type { Services } from "./types/services.js";
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import { fastifySwagger } from "@fastify/swagger";
+import { fastifySwaggerUi } from "@fastify/swagger-ui";
+import { registerAjvFormats, TypeBoxValidatorCompiler } from "@fastify/type-provider-typebox";
+import websocket from "@fastify/websocket";
+import Fastify, { type FastifyInstance } from "fastify";
+import { registerRoutes } from "./modules/index.js";
+import { authPlugin } from "./plugins/auth.plugin.js";
+import { constantsPlugin } from "./plugins/constants.plugin.js";
+import { envPlugin } from "./plugins/env.plugin.js";
+import { errorHandlerPlugin } from "./plugins/error-handler.plugin.js";
+import { loggerOptions } from "./plugins/logger.plugin.js";
+import { mediaCleanupPlugin } from "./plugins/media-cleanup.plugin.js";
+import { mongoosePlugin } from "./plugins/mongoose.plugin.js";
+import { storagePlugin } from "./plugins/storage.plugin.js";
 
-type ServerOverrides = Partial<Pick<Services, "database" | "auth" | "storage" | "now">> & {
-  cleanup?: boolean;
-  logger?: boolean;
-};
-
-export async function buildServer(config: ServerConfig, overrides: ServerOverrides = {}) {
+export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: overrides.logger ?? {
-      redact: ["req.headers.authorization", "req.headers.cookie", "res.headers['set-cookie']"],
-    },
-    logController: new LogController({ disableRequestLogging: true }),
+    // Let the MongoDB driver govern connection and model initialization timeouts.
+    pluginTimeout: 0,
+    logger: loggerOptions,
   });
-  const { integration, webOrigin } = config;
-  try {
-    const database = integration
-      ? (overrides.database ?? (await openDatabase(integration.mongoUri)))
-      : undefined;
-    if (database && !overrides.database) {
-      app.addHook("onClose", () => database.connection.close());
-    }
-    await registerHttp(app, webOrigin, database?.db);
+  registerAjvFormats();
+  app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
-    if (integration && database) {
-      const services: Services = {
-        database,
-        config: integration,
-        auth: overrides.auth ?? authTransport(createAuth(database, integration, webOrigin)),
-        storage: overrides.storage ?? createR2Store(integration),
-        now: overrides.now ?? (() => new Date()),
-      };
-      registerAuth(app, services.auth, webOrigin);
-      onboardingRoutes(app, services);
-      profileReviewRoutes(app, services);
-      accountModerationRoutes(app, services);
-      if (overrides.cleanup !== false) {
-        app.addHook("onClose", startMediaCleanup(services, app.log));
-      }
+  try {
+    await app.register(constantsPlugin);
+    await app.register(envPlugin);
+    const { NODE_ENV, WEB_ORIGIN } = app.env;
+    const webOrigin = new URL(WEB_ORIGIN).origin;
+
+    await app.register(errorHandlerPlugin);
+    await app.register(websocket, {
+      options: { maxPayload: app.constants.chat.socketMaxPayloadBytes, perMessageDeflate: false },
+    });
+    await app.register(cors, { origin: webOrigin, credentials: false });
+    await app.register(helmet);
+
+    if (NODE_ENV === "development" || NODE_ENV === "test") {
+      await app.register(fastifySwagger, {
+        openapi: {
+          info: { title: "Dating API", version: "1.0.0" },
+          tags: [
+            { name: "Health", description: "Liveness and database readiness" },
+            { name: "Onboarding", description: "Member profile setup and submission" },
+          ],
+        },
+      });
+      await app.register(fastifySwaggerUi, {
+        routePrefix: "/docs",
+        uiConfig: { docExpansion: "list", deepLinking: true },
+        staticCSP: true,
+      });
     }
+
+    await app.register(mongoosePlugin);
+    await app.register(authPlugin);
+    await app.register(storagePlugin);
+    await registerRoutes(app);
+
+    // Close hooks run in reverse order so the media job drains before MongoDB closes.
+    await app.register(mediaCleanupPlugin);
+    await app.ready();
     return app;
   } catch (error) {
-    await app.close();
+    await app.close().catch(() => app.log.error("Failed to close API server"));
     throw error;
   }
 }

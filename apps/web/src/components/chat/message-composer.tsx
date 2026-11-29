@@ -3,6 +3,7 @@
 import { Send, Smile } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { requestError } from "./chat-api";
 
 const emojiChoices = [
   ["🙂", "Slight smile"],
@@ -17,9 +18,20 @@ const emojiChoices = [
 
 const messageLimit = 1000;
 
-export function MessageComposer({ onSend }: { onSend: (text: string) => void }) {
+export function MessageComposer({
+  connectionVersion,
+  onSend,
+}: {
+  connectionVersion: number;
+  onSend: (text: string, clientMessageId: string, connectionVersion: number) => Promise<void>;
+}) {
   const [draft, setDraft] = useState("");
   const [showEmoji, setShowEmoji] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const attempt = useRef<{ text: string; id: string; connectionVersion: number } | undefined>(
+    undefined,
+  );
   const input = useRef<HTMLTextAreaElement>(null);
   const emojiToggle = useRef<HTMLButtonElement>(null);
   const firstEmoji = useRef<HTMLButtonElement>(null);
@@ -29,14 +41,26 @@ export function MessageComposer({ onSend }: { onSend: (text: string) => void }) 
     if (showEmoji) firstEmoji.current?.focus();
   }, [showEmoji]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text) return;
-    onSend(text);
-    setDraft("");
+    if (!text || sending) return;
+    if (attempt.current?.text !== text) {
+      attempt.current = { text, id: crypto.randomUUID(), connectionVersion };
+    }
+    setSending(true);
+    setError("");
     setShowEmoji(false);
-    input.current?.focus();
+    try {
+      await onSend(text, attempt.current.id, attempt.current.connectionVersion);
+      attempt.current = undefined;
+      setDraft("");
+    } catch (problem) {
+      setError(requestError(problem, "Couldn’t send your message. Use Send to try again."));
+    } finally {
+      setSending(false);
+      requestAnimationFrame(() => input.current?.focus());
+    }
   }
 
   function insertEmoji(emoji: string) {
@@ -59,7 +83,7 @@ export function MessageComposer({ onSend }: { onSend: (text: string) => void }) 
 
   return (
     <form
-      onSubmit={submit}
+      onSubmit={(event) => void submit(event)}
       onKeyDown={(event) => {
         if (event.key === "Escape" && showEmoji) {
           setShowEmoji(false);
@@ -69,6 +93,11 @@ export function MessageComposer({ onSend }: { onSend: (text: string) => void }) 
       className="border-t bg-background px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
     >
       <div className="mx-auto w-full max-w-3xl">
+        {error && (
+          <p role="alert" className="mb-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <div
           id={emojiId}
           hidden={!showEmoji}
@@ -102,6 +131,7 @@ export function MessageComposer({ onSend }: { onSend: (text: string) => void }) 
             aria-label="Emoji picker"
             aria-expanded={showEmoji}
             aria-controls={emojiId}
+            disabled={sending}
             onClick={() => setShowEmoji((open) => !open)}
           >
             <Smile className="size-5" />
@@ -114,7 +144,11 @@ export function MessageComposer({ onSend }: { onSend: (text: string) => void }) 
             placeholder="Write a message…"
             maxLength={messageLimit}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            readOnly={sending}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setError("");
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -126,8 +160,8 @@ export function MessageComposer({ onSend }: { onSend: (text: string) => void }) 
             type="submit"
             size="icon"
             className="size-[44px] shrink-0 rounded-full"
-            aria-label="Send message"
-            disabled={!draft.trim()}
+            aria-label={sending ? "Sending message" : "Send message"}
+            disabled={!draft.trim() || sending}
           >
             <Send className="size-4.5" />
           </Button>

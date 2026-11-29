@@ -1,30 +1,24 @@
-import { buildServer } from "./app.js";
-import { readConfig } from "./config/env.js";
+import { once } from "node:events";
+import { buildApp } from "./app.js";
 
-try {
-  const config = readConfig();
-  const app = await buildServer(config);
-  let closing = false;
-  const close = async (signal: NodeJS.Signals) => {
-    if (closing) return;
-    closing = true;
-    app.log.info({ signal }, "Closing API server");
-    try {
-      await app.close();
-    } catch {
+async function start() {
+  const app = await buildApp();
+
+  try {
+    const address = await app.listen({ host: app.env.HOST.trim(), port: app.env.PORT });
+    const bound = app.server.address();
+    const port = typeof bound === "object" && bound ? bound.port : app.env.PORT;
+    app.log.info({ port, address }, `Server is running at port ${port}`);
+    await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
+  } finally {
+    await app.close().catch(() => {
       app.log.error("Failed to close API server");
       process.exitCode = 1;
-    }
-  };
-  process.once("SIGINT", () => void close("SIGINT"));
-  process.once("SIGTERM", () => void close("SIGTERM"));
-  try {
-    await app.listen({ host: config.host, port: config.port });
-  } catch (error) {
-    await app.close();
-    throw error;
+    });
   }
-} catch (error) {
-  console.error("Failed to start API server", error instanceof Error ? error.name : "");
-  process.exitCode = 1;
 }
+
+await start().catch(() => {
+  console.error("Failed to start API server");
+  process.exitCode = 1;
+});

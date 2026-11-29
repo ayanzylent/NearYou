@@ -1,158 +1,329 @@
 "use client";
 
-import { ArrowLeft, Ban, Heart } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { BlockConversation } from "./block-conversation";
+import { jsonMutation } from "@/lib/member-api";
+import {
+  type Conversation,
+  chatApi,
+  chatDate,
+  chatTime,
+  type Message,
+  requestError,
+} from "./chat-api";
 import { ChatAvatar } from "./chat-avatar";
-import type { Conversation } from "./chat-data";
-import { useChatSession } from "./chat-session";
+import { ConversationActions } from "./conversation-actions";
 import { MessageComposer } from "./message-composer";
+import { ReportDialog } from "./report-dialog";
+import { useConversation } from "./use-conversation";
 
-function MessageBubbles({
-  lines,
-  outgoing,
-  time,
-  speaker,
+function MessageBubble({
+  message,
+  peerId,
+  peerName,
+  conversationId,
 }: {
-  lines: readonly string[];
-  outgoing: boolean;
-  time: string;
-  speaker: string;
+  message: Message;
+  peerId: string;
+  peerName: string;
+  conversationId: string;
 }) {
   return (
-    <li className={`flex min-w-0 flex-col gap-1 ${outgoing ? "items-end" : "items-start"}`}>
-      <span className="sr-only">{speaker}:</span>
-      {lines.map((line, index) => (
+    <div className={`flex min-w-0 flex-col gap-1 ${message.mine ? "items-end" : "items-start"}`}>
+      <span className="sr-only">{message.mine ? "You" : peerName}:</span>
+      <div className="flex min-w-0 max-w-[95%] items-start gap-1 sm:max-w-[80%]">
         <p
-          // History groups contain fixed lines in chronological order.
-          // biome-ignore lint/suspicious/noArrayIndexKey: Lines never move within a message group.
-          key={index}
-          className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-base leading-relaxed wrap-anywhere whitespace-pre-wrap sm:max-w-[80%] ${outgoing ? "rounded-br-md bg-primary/15" : "rounded-bl-md bg-muted"}`}
+          className={`min-w-0 rounded-2xl px-3.5 py-2.5 text-base leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.mine ? "rounded-br-md bg-primary/15" : "rounded-bl-md bg-muted"}`}
         >
-          {line}
+          {message.text}
         </p>
-      ))}
-      <span className="px-1 text-xs text-muted-foreground">{time}</span>
-    </li>
+        {!message.mine && (
+          <ReportDialog
+            targetUserId={peerId}
+            conversationId={conversationId}
+            messageId={message.id}
+          />
+        )}
+      </div>
+      <time dateTime={message.createdAt} className="px-1 text-xs text-muted-foreground">
+        {chatTime(message.createdAt)}
+      </time>
+    </div>
   );
 }
 
-export function ConversationView({ conversation }: { conversation: Conversation }) {
-  const { id, name, neighborhood, day, messages } = conversation;
-  const { threads, send, block } = useChatSession();
-  const state = threads[id];
-  const sent = state?.sent;
-  const messageCount = messages.length + (sent?.length ?? 0);
-  const heading = useRef<HTMLHeadingElement>(null);
+function Reconnect({ conversation, refresh }: { conversation: Conversation; refresh: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const requestId = useRef<string | undefined>(undefined);
+
+  async function invite() {
+    if (pending) return;
+    const clientRequestId = requestId.current ?? crypto.randomUUID();
+    requestId.current = clientRequestId;
+    setPending(true);
+    setError("");
+    try {
+      await chatApi(
+        "invitations",
+        jsonMutation("POST", { recipientId: conversation.peer.id, clientRequestId }),
+      );
+      requestId.current = undefined;
+    } catch (problem) {
+      setError(requestError(problem, "Couldn’t send the request. Please try again."));
+    } finally {
+      setPending(false);
+      refresh();
+    }
+  }
+
+  return (
+    <div className="grid justify-items-center gap-2">
+      <p>This connection has ended.</p>
+      {conversation.pendingRequest ? (
+        <Button asChild size="sm" variant="outline">
+          <Link
+            href={
+              conversation.pendingRequest === "incoming"
+                ? "/chats/requests"
+                : "/chats/requests?direction=outgoing"
+            }
+          >
+            {conversation.pendingRequest === "incoming"
+              ? "View incoming request"
+              : "View sent request"}
+          </Link>
+        </Button>
+      ) : (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => void invite()}>
+          {pending ? "Sending…" : "Send a new request"}
+        </Button>
+      )}
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function ConversationView({ id }: { id: string }) {
+  const conversation = useConversation(id);
+  const {
+    thread,
+    error,
+    olderError,
+    olderPending,
+    loadOlder,
+    markRead,
+    send,
+    clear,
+    disconnect,
+    block,
+    refresh,
+  } = conversation;
+  const router = useRouter();
   const scroll = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  const anchor = useRef<{ top: number; height: number } | undefined>(undefined);
+  const messages = thread?.messages;
+  const lastVisible = messages?.at(-1)?.seq ?? 0;
+  const unread = thread?.conversation.unread;
 
   useEffect(() => {
-    const panel = scroll.current;
-    if (panel && messageCount > 0) panel.scrollTop = panel.scrollHeight;
-  }, [messageCount]);
+    if (!unread || !lastVisible) return;
+    function readWhenVisible() {
+      void markRead(lastVisible);
+    }
+    readWhenVisible();
+    document.addEventListener("visibilitychange", readWhenVisible);
+    return () => document.removeEventListener("visibilitychange", readWhenVisible);
+  }, [lastVisible, markRead, unread]);
 
+  useLayoutEffect(() => {
+    const panel = scroll.current;
+    if (!panel || !messages) return;
+    if (anchor.current) {
+      panel.scrollTop = anchor.current.top + panel.scrollHeight - anchor.current.height;
+      anchor.current = undefined;
+    } else if (followLatest.current) {
+      panel.scrollTop = panel.scrollHeight;
+    }
+  }, [messages]);
+
+  async function showEarlier() {
+    const panel = scroll.current;
+    if (panel) anchor.current = { top: panel.scrollTop, height: panel.scrollHeight };
+    await loadOlder();
+  }
+
+  async function sendAndFollow(text: string, clientMessageId: string, connectionVersion: number) {
+    followLatest.current = true;
+    await send(text, clientMessageId, connectionVersion);
+  }
+
+  async function blockAndLeave() {
+    await block();
+    router.replace("/chats");
+  }
+
+  const back = (
+    <Button
+      variant="ghost"
+      size="icon"
+      asChild
+      className="size-[44px] shrink-0 text-muted-foreground lg:hidden"
+    >
+      <Link href="/chats" aria-label="Back to chats">
+        <ArrowLeft className="size-5" />
+      </Link>
+    </Button>
+  );
+
+  if (!thread || !messages) {
+    return (
+      <section aria-labelledby="conversation-title" className="min-h-0 overflow-y-auto">
+        <header className="flex items-center gap-2 border-b px-3 py-3 sm:px-5">
+          {back}
+          <h1 id="conversation-title" className="text-lg font-semibold">
+            Conversation
+          </h1>
+        </header>
+        <div className="grid justify-items-start gap-3 p-5">
+          {error ? (
+            <>
+              <p role="alert">{error}</p>
+              <Button variant="outline" onClick={refresh}>
+                Try again
+              </Button>
+            </>
+          ) : (
+            <p role="status" className="text-muted-foreground">
+              Loading conversation…
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  const { peer, canSend, state, connectionVersion } = thread.conversation;
   return (
     <section
       aria-labelledby="conversation-title"
       className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]"
     >
       <header className="flex flex-wrap items-center gap-2 border-b px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 sm:px-5 lg:px-6">
-        <Button
-          variant="ghost"
-          size="icon"
-          asChild
-          className="size-[44px] shrink-0 text-muted-foreground lg:hidden"
-        >
-          <Link href="/chats" aria-label="Back to chats">
-            <ArrowLeft className="size-5" />
-          </Link>
-        </Button>
+        {back}
         <div className="flex min-w-[min(7rem,100%)] flex-1 items-center gap-2.5">
-          <ChatAvatar conversation={conversation} size={40} />
-          <div className="min-w-0">
-            <h1
-              ref={heading}
-              tabIndex={-1}
-              id="conversation-title"
-              className="text-lg leading-tight font-semibold wrap-anywhere"
-            >
-              {name}
-            </h1>
-            <p className="mt-0.5 text-sm leading-snug wrap-anywhere text-muted-foreground">
-              {neighborhood}
-            </p>
-          </div>
+          <ChatAvatar peer={peer} size={40} />
+          <h1
+            id="conversation-title"
+            className="min-w-0 text-lg leading-tight font-semibold wrap-anywhere"
+          >
+            {peer.name}
+          </h1>
         </div>
-        <BlockConversation
-          name={name}
-          blocked={state?.blocked}
-          onBlock={() => block(id)}
-          heading={heading}
+        <ConversationActions
+          conversation={thread.conversation}
+          clearedThrough={thread.clearedThrough}
+          lastVisible={lastVisible}
+          clear={clear}
+          disconnect={disconnect}
+          block={blockAndLeave}
         />
       </header>
       <div
         ref={scroll}
         role="log"
-        aria-label={`Messages with ${name}`}
+        aria-label={`Messages with ${peer.name}`}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the chat history.
         tabIndex={0}
+        onScroll={(event) => {
+          const panel = event.currentTarget;
+          followLatest.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 80;
+        }}
         className="min-h-0 overflow-y-auto overscroll-contain scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 lg:py-7">
-          <div className="mb-5 text-center">
-            <span className="mx-auto grid size-9 place-items-center rounded-full bg-primary/10 text-primary">
-              <Heart className="size-4" aria-hidden="true" />
-            </span>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              You both accepted this introduction.
+          {error && (
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+              <Button variant="outline" size="sm" onClick={refresh}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {thread.hasOlder && (
+            <div className="mb-4 text-center">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={olderPending}
+                onClick={() => void showEarlier()}
+              >
+                {olderPending ? "Loading…" : "Load earlier messages"}
+              </Button>
+              {olderError && (
+                <p role="alert" className="mt-2 text-sm text-destructive">
+                  {olderError}
+                </p>
+              )}
+            </div>
+          )}
+          {!messages.length && (
+            <p className="py-5 text-center text-sm text-muted-foreground">
+              {canSend ? "Start the conversation with a hello." : "No messages to show."}
             </p>
-          </div>
-          <p className="mb-4 text-center">
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
-              {day}
-            </span>
-          </p>
+          )}
           <ol className="space-y-3">
-            {messages.map(({ lines, direction, time }) => (
-              <MessageBubbles
-                key={time}
-                lines={lines}
-                outgoing={direction === "outgoing"}
-                time={time}
-                speaker={direction === "outgoing" ? "You" : name}
-              />
-            ))}
-            {sent && sent.length > 0 && day !== "Today" && (
-              <li className="text-center">
-                <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
-                  Today
-                </span>
-              </li>
-            )}
-            {sent?.map((message) => (
-              <MessageBubbles
-                key={message.id}
-                lines={[message.text]}
-                outgoing
-                time={message.time}
-                speaker="You"
-              />
-            ))}
+            {messages.map((message, index) => {
+              const day = chatDate(message.createdAt);
+              const previous = messages[index - 1];
+              return (
+                <li key={message.id}>
+                  {(!previous || chatDate(previous.createdAt) !== day) && (
+                    <p className="mb-3 text-center">
+                      <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+                        {day}
+                      </span>
+                    </p>
+                  )}
+                  <MessageBubble
+                    message={message}
+                    peerId={peer.id}
+                    peerName={peer.name}
+                    conversationId={id}
+                  />
+                </li>
+              );
+            })}
           </ol>
         </div>
       </div>
-      {state?.blocked ? (
+      {canSend ? (
+        <MessageComposer
+          key={connectionVersion}
+          connectionVersion={connectionVersion}
+          onSend={sendAndFollow}
+        />
+      ) : (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-center gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground"
+          className="border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground"
         >
-          <Ban className="size-4 shrink-0" aria-hidden="true" />
-          <p>Conversation blocked. You can’t send messages to {name}.</p>
+          {state === "disconnected" ? (
+            <Reconnect conversation={thread.conversation} refresh={refresh} />
+          ) : (
+            "You can’t send messages in this conversation."
+          )}
         </div>
-      ) : (
-        <MessageComposer onSend={(text) => send(id, text)} />
       )}
     </section>
   );

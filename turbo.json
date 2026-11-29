@@ -13,8 +13,7 @@
         "MONGODB_*",
         "BETTER_AUTH_SECRET",
         "GOOGLE_CLIENT_*",
-        "R2_*",
-        "LAUNCH_NEIGHBORHOOD"
+        "R2_*"
       ]
     },
     "build": {
@@ -32,11 +31,11 @@
         "WEB_ORIGIN",
         "NEXT_PUBLIC_API_URL",
         "API_INTERNAL_URL",
+        "RENDER_EXTERNAL_URL",
         "MONGODB_*",
         "BETTER_AUTH_SECRET",
         "GOOGLE_CLIENT_*",
-        "R2_*",
-        "LAUNCH_NEIGHBORHOOD"
+        "R2_*"
       ]
     },
     "lint": {
