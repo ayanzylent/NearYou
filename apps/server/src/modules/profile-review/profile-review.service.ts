@@ -63,12 +63,12 @@ export function hasPreferences(
   );
 }
 
-export function attachedPhoto(ownerId: string) {
-  return { ownerId, kind: "profile_photo", state: "attached" } as const;
+export function attachedPhoto(ownerId: string, kind: "profile" | "gallery") {
+  return { ownerId, kind, state: "attached" } as const;
 }
 
 export function attachedSelfie(ownerId: string, id: Types.ObjectId) {
-  return { _id: id, ownerId, kind: "verification_selfie", state: "attached" } as const;
+  return { _id: id, ownerId, kind: "selfie", state: "attached" } as const;
 }
 
 export async function validateSubmission(
@@ -88,12 +88,19 @@ export async function validateSubmission(
   ) {
     throw new ApiError(422, "PROFILE_INCOMPLETE");
   }
-  const photos = [profile.profilePicture, ...gallery];
-  const found = await MediaAsset.countDocuments({
-    _id: { $in: photos },
-    ...attachedPhoto(profile._id),
+  const hasProfilePhoto = await MediaAsset.exists({
+    _id: profile.profilePicture,
+    ...attachedPhoto(profile._id, "profile"),
   }).session(session);
-  if (found !== photos.length) throw new ApiError(422, "PROFILE_INCOMPLETE");
+  const galleryCount = gallery.length
+    ? await MediaAsset.countDocuments({
+        _id: { $in: gallery },
+        ...attachedPhoto(profile._id, "gallery"),
+      }).session(session)
+    : 0;
+  if (!hasProfilePhoto || galleryCount !== gallery.length) {
+    throw new ApiError(422, "PROFILE_INCOMPLETE");
+  }
 }
 
 export async function listPendingReviews(count: number, cursor?: string) {
@@ -173,15 +180,21 @@ export async function getReviewImage(id: string, assetId: string) {
         },
       ).lean();
     }
-    if (
-      !profile.profilePicture?.equals(assetId) &&
-      !profile.media?.some((image) => image.equals(assetId))
-    ) {
-      return null;
+    if (profile.profilePicture?.equals(assetId)) {
+      return MediaAsset.findOne(
+        { _id: assetId, ...attachedPhoto(review.profileId, "profile") },
+        null,
+        { session },
+      ).lean();
     }
-    return MediaAsset.findOne({ _id: assetId, ...attachedPhoto(review.profileId) }, null, {
-      session,
-    }).lean();
+    if (profile.media?.some((image) => image.equals(assetId))) {
+      return MediaAsset.findOne(
+        { _id: assetId, ...attachedPhoto(review.profileId, "gallery") },
+        null,
+        { session },
+      ).lean();
+    }
+    return null;
   });
   if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
   return asset;

@@ -8,7 +8,7 @@ export function createReserveUploadBody(media: Constants["media"]) {
   return Type.Object(
     {
       requestId: Type.String({ format: "uuid" }),
-      slot: Type.Enum(media.uploadSlots),
+      slot: Type.Enum(media.mediaKinds),
       replace: Type.Optional(objectId),
       contentType: Type.Enum(media.imageContentTypes),
       sizeBytes: Type.Integer({ minimum: 1 }),
@@ -22,8 +22,7 @@ export const uploadReservation = Type.Object({
   uploadId: objectId,
   putUrl: Type.String(),
   headers: Type.Record(Type.String(), Type.String()),
-  putExpiresAt: isoDate,
-  completeBy: isoDate,
+  uploadExpiredAt: isoDate,
 });
 export function createUploadAttachment<T extends TSchema>(snapshot: T) {
   return Type.Object({

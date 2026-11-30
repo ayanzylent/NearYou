@@ -224,7 +224,7 @@ export function PhotoFields({
           }
           error={errors.profilePicture}
           onValidationChange={onValidationChange}
-          onSelect={([file]) => update({ profilePicture: { id: "profile-picture", file } })}
+          onSelect={([file]) => update({ profilePicture: { id: "profile", file } })}
         />
         <p className="text-sm text-muted-foreground">{formatHint}</p>
       </section>

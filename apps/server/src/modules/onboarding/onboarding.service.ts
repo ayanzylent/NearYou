@@ -7,7 +7,7 @@ import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
-import type { Constants, MediaKind, UploadSlot } from "../../plugins/constants.plugin.js";
+import type { Constants, MediaKind } from "../../plugins/constants.plugin.js";
 import {
   attachedPhoto,
   attachedSelfie,
@@ -19,7 +19,7 @@ import type { DetailsInput, OnboardingStep } from "./onboarding.schema.js";
 
 type Draft = Awaited<ReturnType<typeof loadDraft>>;
 type ReviewStatus = NonNullable<Draft["review"]>["status"];
-type UploadTarget = { ownerId: string; revision: number; slot: UploadSlot; replace?: string };
+type UploadTarget = { ownerId: string; revision: number; slot: MediaKind; replace?: string };
 
 async function loadDraft(ownerId: string, session?: ClientSession) {
   const profile = await Profile.findById(ownerId, null, { session }).lean().exec();
@@ -107,7 +107,7 @@ export async function readSnapshot(ownerId: string, session: ClientSession, cons
       (locked ||
         (await MediaAsset.exists({
           _id: profilePicture,
-          ...attachedPhoto(ownerId),
+          ...attachedPhoto(ownerId, "profile"),
         }).session(session))),
   );
   const preferences = profile?.preferences ?? undefined;
@@ -247,7 +247,6 @@ export async function attachUpload(
     review,
     replacement: galleryReplacement,
   } = await loadUploadDraft(target, session, constants);
-  const kind = slot === "verification-selfie" ? "verification_selfie" : "profile_photo";
   const update = { $inc: { revision: 1 } };
   const options = { session, runValidators: true };
   const filter = { _id: ownerId, revision };
@@ -262,12 +261,12 @@ export async function attachUpload(
       await Profile.updateOne(filter, { ...update, $push: { media: assetId } }, options);
     }
   } else {
-    const field = slot === "profile-picture" ? "profilePicture" : "verificationSelfieId";
+    const field = slot === "profile" ? "profilePicture" : "verificationSelfieId";
     replacement = profile[field] ?? undefined;
     await Profile.updateOne(filter, { ...update, $set: { [field]: assetId } }, options);
   }
   if (replacement && !replacement.equals(review?.verificationSelfieId)) {
-    await queueRemoval(ownerId, kind, [replacement], attachedAt, session);
+    await queueRemoval(ownerId, slot, [replacement], attachedAt, session);
   }
 }
 
@@ -292,7 +291,7 @@ export async function updateGallery(
     );
     await queueRemoval(
       ownerId,
-      "profile_photo",
+      "gallery",
       currentMedia.filter((id) => !retained.has(id.toHexString())),
       clock.now(),
       session,
@@ -302,14 +301,20 @@ export async function updateGallery(
 }
 
 export async function getOwnerImage(ownerId: string, id: string) {
-  const profile = await Profile.exists({
-    _id: ownerId,
-    $or: [{ profilePicture: id }, { media: id }],
-  });
+  const profile = await Profile.findOne(
+    { _id: ownerId, $or: [{ profilePicture: id }, { media: id }] },
+    { profilePicture: 1, media: 1 },
+  ).lean();
   if (!profile) throw new ApiError(404, "IMAGE_NOT_FOUND");
+  const kind = profile.profilePicture?.equals(id)
+    ? "profile"
+    : profile.media?.some((item) => item.equals(id))
+      ? "gallery"
+      : undefined;
+  if (!kind) throw new ApiError(404, "IMAGE_NOT_FOUND");
   const asset = await MediaAsset.findOne({
     _id: id,
-    ...attachedPhoto(ownerId),
+    ...attachedPhoto(ownerId, kind),
   }).lean();
   if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
   return asset;
@@ -363,13 +368,7 @@ export async function submitProfile(ownerId: string, revision: number, constants
       { session },
     );
     if (review) {
-      await queueRemoval(
-        ownerId,
-        "verification_selfie",
-        [review.verificationSelfieId],
-        now,
-        session,
-      );
+      await queueRemoval(ownerId, "selfie", [review.verificationSelfieId], now, session);
     }
     return presentReview(newReview.toObject());
   });

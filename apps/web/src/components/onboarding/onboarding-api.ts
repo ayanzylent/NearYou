@@ -35,7 +35,7 @@ export type OnboardingSnapshot =
 
 export type ActiveSnapshot = Exclude<OnboardingSnapshot, { nextStep: "restricted" }>;
 
-export type PhotoUploadSlot = "profile-picture" | "gallery" | "verification-selfie";
+export type PhotoUploadSlot = "profile" | "gallery" | "selfie";
 export type PhotoContentType = "image/jpeg" | "image/png" | "image/webp";
 
 type PhotoUploadRequest = {
@@ -50,8 +50,7 @@ export type PhotoUploadReservation = {
   uploadId: string;
   putUrl: string;
   headers: Record<string, string>;
-  putExpiresAt: string;
-  completeBy: string;
+  uploadExpiredAt: string;
 };
 
 type PhotoUploadCompletion = {

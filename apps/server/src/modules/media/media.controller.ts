@@ -1,6 +1,6 @@
 import type { Static } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { ApiError, expectedRevision, ok, sendPrivateImage } from "../../lib/http.js";
+import { expectedRevision, ok, sendPrivateImage } from "../../lib/http.js";
 import { authenticatedUserId } from "../../middleware/auth.middleware.js";
 import type { revisionHeaders } from "../../schemas/http.js";
 import { getOwnerImage } from "../onboarding/onboarding.service.js";
@@ -11,7 +11,6 @@ type RevisionHeaders = Static<typeof revisionHeaders>;
 
 export async function reserveUpload(
   request: FastifyRequest<{ Headers: RevisionHeaders; Body: ReserveUploadInput }>,
-  reply: FastifyReply,
 ) {
   const ownerId = authenticatedUserId(request);
   const revision = expectedRevision(request.headers["if-match"]);
@@ -23,10 +22,6 @@ export async function reserveUpload(
     request.server.env.R2_UPLOADS_ENABLED,
     request.server.constants,
   );
-  if (reservation.rateLimited) {
-    reply.header("retry-after", reservation.retryAfterSeconds);
-    throw new ApiError(429, "UPLOAD_RATE_LIMITED");
-  }
   if (reservation.created) {
     request.log.info({ uploadId: reservation.data.uploadId }, "Media upload reserved");
   }

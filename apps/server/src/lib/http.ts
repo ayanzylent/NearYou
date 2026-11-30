@@ -1,5 +1,7 @@
 import type { FastifyReply } from "fastify";
-import type { MediaStore } from "./storage.js";
+import type { Types } from "mongoose";
+import type { MediaKind } from "../plugins/constants.plugin.js";
+import { type MediaStore, mediaObjectKey } from "./storage.js";
 
 export function ok<T>(data: T) {
   return { success: true, data, statusCode: 200 } as const;
@@ -22,9 +24,9 @@ export function expectedRevision(header: string | undefined) {
 export async function sendPrivateImage(
   reply: FastifyReply,
   storage: MediaStore,
-  asset: { objectKey: string; contentType: string },
+  asset: { _id: Types.ObjectId | string; kind: MediaKind; contentType: string },
 ) {
-  const stream = await storage.get(asset.objectKey).catch(() => {
+  const stream = await storage.get(mediaObjectKey(asset)).catch(() => {
     throw new ApiError(503, "MEDIA_UNAVAILABLE");
   });
   return reply

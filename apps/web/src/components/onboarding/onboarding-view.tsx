@@ -78,10 +78,11 @@ function describeProblem(problem: unknown): SaveProblem {
         return { message: "Couldn’t upload the photo. Try again." };
       case "UPLOAD_EXPIRED":
         return { message: "The photo upload expired. Try again." };
-      case "UPLOAD_RATE_LIMITED":
-        return { message: "Too many photo uploads. Wait a few minutes and try again." };
       case "UPLOADS_DISABLED":
         return { message: "Photo uploads are temporarily unavailable. Try again later." };
+    }
+    if (problem.status === 429) {
+      return { message: "Too many requests. Wait a moment and try again." };
     }
   }
   return { message: "Couldn’t save your progress. Try again." };
@@ -196,7 +197,7 @@ export function OnboardingView({
 
   async function savePhotos() {
     if (draft.profilePicture?.file) {
-      const next = await uploadPhoto("profile-picture", draft.profilePicture.file);
+      const next = await uploadPhoto("profile", draft.profilePicture.file);
       if (!next.profilePicture) throw new ApiError(412, "STALE_REVISION");
       update({ profilePicture: savedPhoto(next.profilePicture) });
     }
@@ -372,7 +373,7 @@ export function OnboardingView({
       } else if (step === "photo") {
         await savePhotos();
       } else if (draft.verificationSelfie) {
-        await uploadPhoto("verification-selfie", draft.verificationSelfie);
+        await uploadPhoto("selfie", draft.verificationSelfie);
         update({ verificationSelfie: null, hasSavedSelfie: true });
       }
       showScreen({ step: beforeEdit ? "review" : profileSteps[stepIndex + 1].slug });

@@ -8,7 +8,6 @@ import {
 } from "../db/models/chat.model.js";
 import { initializeChatReportModel } from "../db/models/chat-report.model.js";
 import { initializeMediaAssetModel } from "../db/models/media-asset.model.js";
-import { initializeMediaUploadModel } from "../db/models/media-upload.model.js";
 import { initializeProfileModel } from "../db/models/profile.model.js";
 import { initializeProfileReviewModel } from "../db/models/profile-review.model.js";
 import type { Constants } from "./constants.plugin.js";
@@ -18,7 +17,6 @@ export function initializeModels({ profile, profileReview, media, chat, chatRepo
     initializeProfileModel(profile),
     initializeProfileReviewModel(profileReview.reviewStates),
     initializeMediaAssetModel(media),
-    initializeMediaUploadModel(media),
     initializeChatConversationModel(chat.connectionStates),
     initializeChatInviteModel(chat.inviteStates),
     ChatMessage,

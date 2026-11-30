@@ -115,7 +115,7 @@ export function SelfieFields({ error }: { error?: string }) {
       if (operation.signal.aborted) return;
       if (blob?.type !== "image/jpeg") throw new Error("JPEG capture unavailable");
       update({
-        verificationSelfie: new File([blob], "verification-selfie.jpg", { type: "image/jpeg" }),
+        verificationSelfie: new File([blob], "selfie.jpg", { type: "image/jpeg" }),
       });
     } catch {
       if (!operation.signal.aborted) {

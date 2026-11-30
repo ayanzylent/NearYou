@@ -7,8 +7,13 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { Constants } from "../plugins/constants.plugin.js";
+import type { Types } from "mongoose";
+import type { Constants, MediaKind } from "../plugins/constants.plugin.js";
 import type { Env } from "../plugins/env.plugin.js";
+
+export function mediaObjectKey(asset: { _id: Types.ObjectId | string; kind: MediaKind }) {
+  return `${asset.kind}/${typeof asset._id === "string" ? asset._id : asset._id.toHexString()}`;
+}
 
 export interface HeaderObject {
   contentType: string;

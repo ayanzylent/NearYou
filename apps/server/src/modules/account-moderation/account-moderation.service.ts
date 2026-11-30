@@ -1,6 +1,5 @@
 import mongoose, { Types } from "mongoose";
 import { MediaAsset } from "../../db/models/media-asset.model.js";
-import { MediaUpload } from "../../db/models/media-upload.model.js";
 import { Profile } from "../../db/models/profile.model.js";
 import { ProfileReview } from "../../db/models/profile-review.model.js";
 import { Users } from "../../db/models/user.model.js";
@@ -124,9 +123,9 @@ export async function removeAccount(userId: string, now: Date) {
     await db.collection("account").deleteMany({ userId: id }, { session });
     await Profile.deleteOne({ _id: normalizedId }, { session });
     await ProfileReview.deleteMany({ profileId: normalizedId }, { session });
-    await MediaUpload.updateMany(
+    await MediaAsset.updateMany(
       { ownerId: normalizedId, state: "reserved" },
-      { $set: { state: "cancelled", terminalAt: now } },
+      { $set: { state: "cancelled" } },
       { session },
     );
     await MediaAsset.updateMany(
@@ -134,7 +133,7 @@ export async function removeAccount(userId: string, now: Date) {
       { $set: { state: "delete_pending", deleteAfter: now } },
       { session },
     );
-    // Reserved uploads keep their putExpiresAt deadline so in-flight R2 writes finish before cleanup.
+    // Reserved uploads keep their uploadExpiredAt deadline so in-flight R2 writes finish before cleanup.
     return Boolean(removed.deletedCount);
   });
 }

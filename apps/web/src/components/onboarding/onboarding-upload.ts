@@ -51,7 +51,7 @@ export function createPhotoUpload(
 
     async function resume() {
       if (!reservation) onPhase("Preparing photo…");
-      prepared ??= await preparePhoto(file, slot !== "verification-selfie", signal);
+      prepared ??= await preparePhoto(file, slot !== "selfie", signal);
       const { body, contentType } = prepared;
       reservation ??= await reservePhotoUpload(
         revision,

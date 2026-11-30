@@ -4,13 +4,14 @@ const staffRoles = Object.freeze(["staff", "admin"] as const);
 const reviewStates = Object.freeze(["pending", "changes_requested", "approved"] as const);
 const unrestrictedMemberStates = Object.freeze(["active", ...reviewStates] as const);
 const staffStates = Object.freeze(["under_review", "suspended", "banned"] as const);
-const terminalMediaUploadStates = Object.freeze([
+const terminalMediaStates = Object.freeze([
   "attached",
   "failed",
   "expired",
   "cancelled",
+  "delete_pending",
 ] as const);
-const uploadValidationFailures = Object.freeze([
+const uploadValidationRejections = Object.freeze([
   "INVALID_IMAGE",
   "UNSUPPORTED_IMAGE",
   "IMAGE_TOO_LARGE",
@@ -53,32 +54,25 @@ const constants = Object.freeze({
     defaultPageSize: 25,
   }),
   media: Object.freeze({
-    mediaKinds: Object.freeze(["profile_photo", "verification_selfie"] as const),
-    mediaStates: Object.freeze(["uploading", "attached", "delete_pending", "deleted"] as const),
-    uploadSlots: Object.freeze(["profile-picture", "gallery", "verification-selfie"] as const),
+    mediaKinds: Object.freeze(["profile", "gallery", "selfie"] as const),
     imageContentTypes: Object.freeze(["image/jpeg", "image/png", "image/webp"] as const),
-    imageExtensions: Object.freeze({
-      "image/jpeg": "jpg",
-      "image/png": "png",
-      "image/webp": "webp",
-    } as const),
-    terminalMediaUploadStates,
-    uploadStates: Object.freeze(["reserved", ...terminalMediaUploadStates] as const),
-    uploadValidationFailures,
-    uploadFailures: Object.freeze([...uploadValidationFailures, "MEDIA_UNAVAILABLE"] as const),
+    terminalMediaStates,
+    mediaStates: Object.freeze(["reserved", ...terminalMediaStates] as const),
+    uploadValidationRejections,
+    uploadRejectionReasons: Object.freeze([
+      ...uploadValidationRejections,
+      "MEDIA_UNAVAILABLE",
+    ] as const),
     maxImageBytes: 8 * 1024 * 1024,
     maxImageInputPixels: 25_000_000,
     maxHeaderInspectionBytes: 65_536,
     maxUploadMetadataBytes: 2048,
     selfieDraftLifetime: 7 * 24 * 60 * 60 * 1000,
     mediaUploadPutLifetime: 10 * 60 * 1000,
-    mediaUploadLifetime: 30 * 60 * 1000,
-    mediaUploadRateWindow: 15 * 60 * 1000,
-    mediaUploadRateLimit: 24,
+    mediaUploadCompletionGrace: 2 * 60 * 1000,
     maxR2RequestTime: 30_000,
     cleanupInterval: 60_000,
     cleanupBatchSize: 100,
-    reservationRetention: 24 * 60 * 60_000,
   }),
   chat: Object.freeze({
     connectionStates: Object.freeze(["unopened", "active", "disconnected", "blocked"] as const),
@@ -107,7 +101,6 @@ export type Role = (typeof constants.account.roles)[number];
 export type AccountStatus = (typeof constants.account.accountStates)[number];
 export type Gender = (typeof constants.profile.genders)[number];
 export type MediaKind = (typeof constants.media.mediaKinds)[number];
-export type UploadSlot = (typeof constants.media.uploadSlots)[number];
 export type ImageContentType = (typeof constants.media.imageContentTypes)[number];
 
 declare module "fastify" {

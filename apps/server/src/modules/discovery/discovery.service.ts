@@ -209,7 +209,7 @@ export async function getDiscoverPhoto(
       {
         _id: target.profile.profilePicture,
         ownerId: targetId,
-        kind: "profile_photo",
+        kind: "profile",
         state: "attached",
       },
       null,

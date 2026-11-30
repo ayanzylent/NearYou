@@ -1,22 +1,21 @@
 import type { FastifyBaseLogger } from "fastify";
 import mongoose, { type ClientSession, Types } from "mongoose";
-import { MediaAsset } from "../../db/models/media-asset.model.js";
-import { MediaUpload, type MediaUploadFailure } from "../../db/models/media-upload.model.js";
+import { MediaAsset, type MediaRejectionReason } from "../../db/models/media-asset.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import { inspectImageHeader } from "../../lib/image.js";
-import type { HeaderObject, MediaStore } from "../../lib/storage.js";
+import { type HeaderObject, type MediaStore, mediaObjectKey } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
 import { attachUpload, loadUploadDraft, readSnapshot } from "../onboarding/onboarding.service.js";
 import type { ReserveUploadInput } from "./media.schema.js";
 
-const failureStatuses = {
+const rejectionStatuses = {
   IMAGE_TOO_LARGE: 413,
   UNSUPPORTED_IMAGE: 415,
   INVALID_IMAGE: 422,
   MEDIA_UNAVAILABLE: 503,
-} satisfies Record<MediaUploadFailure, number>;
+} satisfies Record<MediaRejectionReason, number>;
 
 export async function reserveMediaUpload(
   ownerId: string,
@@ -31,24 +30,28 @@ export async function reserveMediaUpload(
   const requestId = input.requestId.toLowerCase();
   const reservation = await mongoose.connection.transaction(async (session) => {
     await lockAccountActor(ownerId, session, account, "member");
-    const existing = await MediaUpload.findOne({ ownerId, requestId }, null, { session }).lean();
+    const existing = await MediaAsset.findOne({ ownerId, requestId }, null, { session }).lean();
     const now = clock.now();
     if (existing) {
       if (
         existing.revision !== revision ||
-        existing.slot !== input.slot ||
+        existing.kind !== input.slot ||
         existing.replace !== input.replace ||
         existing.contentType !== input.contentType ||
         existing.sizeBytes !== input.sizeBytes
       ) {
         throw new ApiError(409, "UPLOAD_REQUEST_CONFLICT");
       }
-      if (existing.putExpiresAt <= now) throw new ApiError(410, "UPLOAD_EXPIRED");
-      if (media.terminalMediaUploadStates.some((state) => state === existing.state)) {
+      if (existing.uploadExpiredAt <= now) throw new ApiError(410, "UPLOAD_EXPIRED");
+      if (media.terminalMediaStates.some((state) => state === existing.state)) {
         throw new ApiError(409, "UPLOAD_ALREADY_STARTED");
       }
-      await loadUploadDraft(existing, session, constants);
-      return { state: "reserved", upload: existing, created: false } as const;
+      await loadUploadDraft(
+        { ownerId, revision, slot: existing.kind, replace: existing.replace },
+        session,
+        constants,
+      );
+      return { asset: existing, created: false } as const;
     }
     if (!uploadsEnabled) throw new ApiError(503, "UPLOADS_DISABLED");
     await loadUploadDraft(
@@ -57,123 +60,107 @@ export async function reserveMediaUpload(
       constants,
     );
 
-    const limitReached = await MediaUpload.findOne(
-      { ownerId, createdAt: { $gt: new Date(now.getTime() - media.mediaUploadRateWindow) } },
-      { createdAt: 1 },
-      { session, sort: { createdAt: -1 }, skip: media.mediaUploadRateLimit - 1 },
-    ).lean();
-    if (limitReached) {
-      const availableAt = limitReached.createdAt.getTime() + media.mediaUploadRateWindow;
-      return {
-        state: "rate_limited",
-        retryAfterSeconds: Math.ceil((availableAt - now.getTime()) / 1_000),
-      } as const;
-    }
-
-    const assetId = new Types.ObjectId();
-    const kind = input.slot === "verification-selfie" ? "verification_selfie" : "profile_photo";
-    const extension = media.imageExtensions[input.contentType];
-    const upload = await new MediaUpload({
-      ...input,
+    const asset = await new MediaAsset({
       _id: new Types.ObjectId(),
-      requestId,
       ownerId,
+      kind: input.slot,
+      requestId,
       revision,
-      assetId,
-      objectKey: `${kind}/${assetId.toHexString()}.${extension}`,
+      replace: input.replace,
+      contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
       createdAt: now,
-      putExpiresAt: new Date(
+      uploadExpiredAt: new Date(
         Math.floor(now.getTime() / 1_000) * 1_000 + media.mediaUploadPutLifetime,
       ),
-      completeBy: new Date(now.getTime() + media.mediaUploadLifetime),
       state: "reserved",
     }).save({ session });
-    return { state: "reserved", upload, created: true } as const;
+    return { asset, created: true } as const;
   });
-  if (reservation.state === "rate_limited") {
-    return { rateLimited: true, retryAfterSeconds: reservation.retryAfterSeconds } as const;
-  }
 
-  const { upload, created } = reservation;
+  const { asset, created } = reservation;
   const signed = await storage
     .presignPut({
-      key: upload.objectKey,
-      contentType: upload.contentType,
-      sizeBytes: upload.sizeBytes,
-      createdAt: upload.createdAt,
+      key: mediaObjectKey(asset),
+      contentType: asset.contentType,
+      sizeBytes: asset.sizeBytes,
+      createdAt: asset.createdAt,
     })
     .catch(() => {
       throw new ApiError(503, "MEDIA_UNAVAILABLE");
     });
   return {
-    rateLimited: false,
     created,
     data: {
       ...signed,
-      uploadId: upload._id.toHexString(),
-      putExpiresAt: upload.putExpiresAt.toISOString(),
-      completeBy: upload.completeBy.toISOString(),
+      uploadId: asset._id.toHexString(),
+      uploadExpiredAt: asset.uploadExpiredAt.toISOString(),
     },
   } as const;
 }
 
-async function readOwnedUpload(ownerId: string, uploadId: string, session?: ClientSession) {
-  const upload = await MediaUpload.findOne({ _id: uploadId, ownerId }, null, { session }).lean();
-  if (!upload) throw new ApiError(404, "UPLOAD_NOT_FOUND");
-  return upload;
+async function readOwnedAsset(ownerId: string, uploadId: string, session?: ClientSession) {
+  const asset = await MediaAsset.findOne({ _id: uploadId, ownerId }, null, { session }).lean();
+  if (!asset) throw new ApiError(404, "UPLOAD_NOT_FOUND");
+  return asset;
 }
 
-type OwnedUpload = Awaited<ReturnType<typeof readOwnedUpload>>;
+type OwnedAsset = Awaited<ReturnType<typeof readOwnedAsset>>;
 
-function uploadFailure(failure: MediaUploadFailure) {
+function uploadRejection(reason: MediaRejectionReason) {
   return new ApiError(
-    failureStatuses[failure],
-    failure === "MEDIA_UNAVAILABLE" ? "UPLOAD_FAILED" : failure,
+    rejectionStatuses[reason],
+    reason === "MEDIA_UNAVAILABLE" ? "UPLOAD_FAILED" : reason,
   );
 }
 
-function checkCompletion(upload: OwnedUpload, revision: number, now: Date) {
-  if (upload.revision !== revision) throw new ApiError(412, "STALE_REVISION");
-  if (upload.state === "attached") return;
-  if (upload.state === "expired" || upload.state === "cancelled" || upload.completeBy <= now) {
+function checkCompletion(
+  asset: OwnedAsset,
+  revision: number,
+  now: Date,
+  completionGraceMs: number,
+) {
+  if (asset.revision !== revision) throw new ApiError(412, "STALE_REVISION");
+  if (asset.state === "attached") return;
+  if (asset.state === "failed") {
+    throw uploadRejection(asset.rejectionReason ?? "MEDIA_UNAVAILABLE");
+  }
+  if (asset.state !== "reserved") throw new ApiError(410, "UPLOAD_EXPIRED");
+  if (asset.uploadExpiredAt.getTime() + completionGraceMs <= now.getTime()) {
     throw new ApiError(410, "UPLOAD_EXPIRED");
   }
-  if (upload.state === "failed") throw uploadFailure(upload.failure ?? "MEDIA_UNAVAILABLE");
 }
 
 function validateHeaderObject(
-  upload: OwnedUpload,
+  asset: OwnedAsset,
   header: HeaderObject,
   media: Constants["media"],
-): MediaUploadFailure | undefined {
+): MediaRejectionReason | undefined {
   if (header.sizeBytes > media.maxImageBytes) return "IMAGE_TOO_LARGE";
   if (
     !header.etag ||
-    header.sizeBytes !== upload.sizeBytes ||
-    header.contentType !== upload.contentType
+    header.sizeBytes !== asset.sizeBytes ||
+    header.contentType !== asset.contentType
   ) {
     return "INVALID_IMAGE";
   }
   try {
-    inspectImageHeader(header.bytes, upload.contentType, media);
+    inspectImageHeader(header.bytes, asset.contentType, media);
   } catch (error) {
     if (error instanceof ApiError) {
-      const failure = media.uploadValidationFailures.find((code) => code === error.code);
-      if (failure) return failure;
+      const reason = media.uploadValidationRejections.find((code) => code === error.code);
+      if (reason) return reason;
     }
     return "INVALID_IMAGE";
   }
 }
 
-async function attachedResult(upload: OwnedUpload, session: ClientSession, constants: Constants) {
-  if (upload.committedRevision === undefined) {
-    throw new ApiError(503, "MEDIA_UNAVAILABLE");
-  }
+async function attachedResult(asset: OwnedAsset, session: ClientSession, constants: Constants) {
   return {
     state: "attached",
-    assetId: upload.assetId.toHexString(),
-    committedRevision: upload.committedRevision,
-    snapshot: await readSnapshot(upload.ownerId, session, constants),
+    assetId: asset._id.toHexString(),
+    committedRevision: asset.revision + 1,
+    snapshot: await readSnapshot(asset.ownerId, session, constants),
   } as const;
 }
 
@@ -186,87 +173,64 @@ export async function completeMediaUpload(
   constants: Constants,
 ) {
   const { media, account } = constants;
-  const initial = await readOwnedUpload(ownerId, uploadId);
-  checkCompletion(initial, revision, clock.now());
+  const initial = await readOwnedAsset(ownerId, uploadId);
+  checkCompletion(initial, revision, clock.now(), media.mediaUploadCompletionGrace);
 
+  const objectKey = mediaObjectKey(initial);
   const header =
     initial.state === "reserved"
-      ? await storage.readHeader(initial.objectKey, media.maxHeaderInspectionBytes).catch(() => {
+      ? await storage.readHeader(objectKey, media.maxHeaderInspectionBytes).catch(() => {
           throw new ApiError(503, "MEDIA_UNAVAILABLE");
         })
       : null;
 
   const result = await mongoose.connection.transaction(async (session) => {
     await lockAccountActor(ownerId, session, account, "member");
-    const upload = await readOwnedUpload(ownerId, uploadId, session);
+    const asset = await readOwnedAsset(ownerId, uploadId, session);
     const now = clock.now();
-    checkCompletion(upload, revision, now);
-    if (upload.state === "attached") {
-      return { kind: "attached", data: await attachedResult(upload, session, constants) } as const;
+    checkCompletion(asset, revision, now, media.mediaUploadCompletionGrace);
+    if (asset.state === "attached") {
+      return { kind: "attached", data: await attachedResult(asset, session, constants) } as const;
     }
 
-    await loadUploadDraft(upload, session, constants);
+    const target = { ownerId, revision, slot: asset.kind, replace: asset.replace };
+    await loadUploadDraft(target, session, constants);
     if (!header) {
-      if (upload.putExpiresAt <= now) throw new ApiError(410, "UPLOAD_EXPIRED");
+      if (asset.uploadExpiredAt <= now) throw new ApiError(410, "UPLOAD_EXPIRED");
       throw new ApiError(409, "UPLOAD_NOT_RECEIVED");
     }
 
-    const failure = validateHeaderObject(upload, header, media);
-    if (failure) {
-      await MediaUpload.updateOne(
-        { _id: upload._id, state: "reserved" },
-        { $set: { state: "failed", failure, terminalAt: now } },
+    const rejectionReason = validateHeaderObject(asset, header, media);
+    if (rejectionReason) {
+      await MediaAsset.updateOne(
+        { _id: asset._id, state: "reserved" },
+        { $set: { state: "failed", rejectionReason } },
         { session },
       );
-      return { kind: "failed", failure } as const;
+      return { kind: "failed", rejectionReason } as const;
     }
 
-    const kind = upload.slot === "verification-selfie" ? "verification_selfie" : "profile_photo";
     const deleteAfter =
-      kind === "verification_selfie"
-        ? new Date(now.getTime() + media.selfieDraftLifetime)
-        : undefined;
-    await MediaAsset.create(
-      [
-        {
-          _id: upload.assetId,
-          ownerId,
-          kind,
-          objectKey: upload.objectKey,
-          contentType: upload.contentType,
-          sizeBytes: upload.sizeBytes,
-          state: "attached",
-          createdAt: now,
-          ...(deleteAfter && { deleteAfter }),
-        },
-      ],
-      { session },
-    );
-    await attachUpload(upload, upload.assetId, now, session, constants);
-    const committedRevision = revision + 1;
-    await MediaUpload.updateOne(
-      { _id: upload._id, state: "reserved" },
+      asset.kind === "selfie" ? new Date(now.getTime() + media.selfieDraftLifetime) : undefined;
+    await MediaAsset.updateOne(
+      { _id: asset._id, state: "reserved" },
       {
-        $set: {
-          state: "attached",
-          etag: header.etag,
-          committedRevision,
-          terminalAt: now,
-          retireAt: new Date(now.getTime() + media.reservationRetention),
-        },
+        $set: { state: "attached", ...(deleteAfter && { deleteAfter }) },
+        $unset: { replace: 1 },
       },
       { session },
     );
+    await attachUpload(target, asset._id, now, session, constants);
     return {
       kind: "attached",
       event: "attached",
-      data: await attachedResult({ ...upload, committedRevision }, session, constants),
+      data: await attachedResult(asset, session, constants),
     } as const;
   });
 
   if (result.kind === "failed") {
-    logger.warn({ uploadId, code: result.failure }, "Media upload rejected");
-    throw uploadFailure(result.failure);
+    logger.warn({ uploadId, code: result.rejectionReason }, "Media upload rejected");
+    throw uploadRejection(result.rejectionReason);
   }
   if ("event" in result) {
     logger.info({ uploadId, state: result.event }, "Media upload state changed");
