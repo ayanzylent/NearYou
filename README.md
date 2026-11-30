@@ -48,9 +48,11 @@ Design comparison screenshots are archived in `artifacts/previews/`. Earlier onb
 apps/
   web/       Next.js App Router, React, Tailwind CSS
   server/    Fastify HTTP API
+packages/
+  constants/ Shared domain constants, limits, and union types
 ```
 
-Each app owns its dependencies, TypeScript configuration, and environment configuration. Biome provides linting and formatting using the root configuration. There are no shared application packages yet. The product brief is in `MANIFESTATION.md`.
+Each workspace owns its dependencies and TypeScript configuration; apps also own their environment configuration. Biome provides linting and formatting using the root configuration. `@dating/constants` holds public domain constants shared by `@dating/web` and `@dating/server`, while server-only operational settings remain in `apps/server`. The product brief is in `MANIFESTATION.md`.
 
 Each feature folder under `apps/server/src/modules` contains four files named after the feature. The `.route.ts` file registers endpoints and hooks, `.schema.ts` defines API contracts, `.controller.ts` handles requests and responses, and `.service.ts` owns business rules and persistence. The server test suite checks this layout.
 
@@ -60,17 +62,18 @@ The web app uses Next.js's supported Webpack mode for development and production
 
 Run all commands from the repository root:
 
-| Command                    | Purpose                                              |
-| -------------------------- | ---------------------------------------------------- |
-| `corepack pnpm dev`        | Start both apps with development reload              |
-| `corepack pnpm dev:web`    | Start only the web app                               |
-| `corepack pnpm dev:server` | Start only the API                                   |
-| `corepack pnpm build`      | Build both apps for production                       |
-| `corepack pnpm start`      | Start both production apps after building            |
-| `corepack pnpm lint`       | Check app lint rules, formatting, and imports        |
-| `corepack pnpm typecheck`  | Generate Next.js route types and typecheck both apps |
-| `corepack pnpm check`      | Check the whole workspace with Biome                 |
-| `corepack pnpm format`     | Format workspace source and configuration            |
+| Command                    | Purpose                                               |
+| -------------------------- | ----------------------------------------------------- |
+| `corepack pnpm dev`        | Start both apps with development reload               |
+| `corepack pnpm dev:web`    | Start only the web app                                |
+| `corepack pnpm dev:server` | Start only the API                                    |
+| `corepack pnpm build`      | Build both apps for production                        |
+| `corepack pnpm start`      | Start both production apps after building             |
+| `corepack pnpm lint`       | Check app lint rules, formatting, and imports         |
+| `corepack pnpm typecheck`  | Generate Next.js route types and typecheck workspaces |
+| `corepack pnpm test`       | Run workspace test suites                             |
+| `corepack pnpm check`      | Check the whole workspace with Biome                  |
+| `corepack pnpm format`     | Format workspace source and configuration             |
 
 Apps can also be run independently using `corepack pnpm --filter @dating/web <command>` or `corepack pnpm --filter @dating/server <command>`.
 

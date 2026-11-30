@@ -1,3 +1,4 @@
+import { type ChatConnectionState, type ChatInviteState, displayTimeZone } from "@dating/constants";
 import { ApiError, memberApi } from "@/lib/member-api";
 
 const prefix = "user/chat/";
@@ -6,7 +7,7 @@ export type Peer = { id: string; name: string; photoUrl?: string };
 export type Conversation = {
   id: string;
   peer: Peer;
-  state: "active" | "disconnected" | "blocked";
+  state: ChatConnectionState;
   canSend: boolean;
   connectionVersion: number;
   lastSeq: number;
@@ -30,7 +31,7 @@ export type Candidate = Peer & {
 };
 export type Invitation = {
   id: string;
-  status: "pending" | "accepted" | "declined" | "cancelled";
+  status: ChatInviteState;
   peer: Peer;
   createdAt: string;
   conversationId?: string | null;
@@ -63,11 +64,11 @@ export function requestError(error: unknown, fallback: string) {
 const timeFormat = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",
   minute: "2-digit",
-  timeZone: "Asia/Kolkata",
+  timeZone: displayTimeZone,
 });
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
-  timeZone: "Asia/Kolkata",
+  timeZone: displayTimeZone,
 });
 
 export const chatTime = (timestamp: string) => timeFormat.format(new Date(timestamp));

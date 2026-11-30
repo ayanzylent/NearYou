@@ -1,5 +1,6 @@
 "use client";
 
+import { chatReportsConstants } from "@dating/constants";
 import { Flag } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -102,7 +103,7 @@ export function ReportDialog({
               placeholder="What happened?"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              maxLength={500}
+              maxLength={chatReportsConstants.maxReasonLength}
               required
             />
             {error && (

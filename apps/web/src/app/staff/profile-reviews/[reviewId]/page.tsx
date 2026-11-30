@@ -1,3 +1,4 @@
+import type { Gender, Intention, ReviewStatus } from "@dating/constants";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -13,17 +14,17 @@ const decisionLabels = {
   pending: "Pending",
   approved: "Approved",
   changes_requested: "Changes requested",
-};
+} as const satisfies Record<ReviewStatus, string>;
 
 type ReviewDetails = {
-  review: { status: keyof typeof decisionLabels; reason?: string };
+  review: { status: ReviewStatus; reason?: string };
   profileId: string;
   name?: string;
-  gender?: keyof typeof genderLabels;
-  preferences?: { genders: (keyof typeof genderLabels)[]; ageRange: { min: number; max: number } };
+  gender?: Gender;
+  preferences?: { genders: Gender[]; ageRange: { min: number; max: number } };
   bio?: string;
   interests?: string[];
-  relationshipIntention?: keyof typeof intentionLabels;
+  relationshipIntention?: Intention;
   profilePicture?: string;
   media: string[];
   verificationSelfieId?: string;

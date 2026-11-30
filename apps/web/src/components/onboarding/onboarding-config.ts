@@ -1,17 +1,29 @@
-export const profileSteps = [
-  { slug: "details", title: "Your details" },
-  { slug: "preferences", title: "Dating preferences" },
-  { slug: "photo", title: "Profile photos" },
-  { slug: "verification", title: "Private verification" },
-  { slug: "review", title: "Review your profile" },
-] as const;
+import { type Gender, type Intention, type ProfileStep, profileStepSlugs } from "@dating/constants";
 
-export type ProfileStep = (typeof profileSteps)[number]["slug"];
+const stepTitles = {
+  details: "Your details",
+  preferences: "Dating preferences",
+  photo: "Profile photos",
+  verification: "Private verification",
+  review: "Review your profile",
+} as const satisfies Record<ProfileStep, string>;
 
-export const genderLabels = { female: "Woman", male: "Man", other: "Other" } as const;
+export const profileSteps = profileStepSlugs.map((slug) => ({
+  slug,
+  title: stepTitles[slug],
+}));
+
+export type { ProfileStep };
+
+export const genderLabels = {
+  female: "Woman",
+  male: "Man",
+  other: "Other",
+} as const satisfies Record<Gender, string>;
+
 export const intentionLabels = {
   long_term: "Long-term relationship",
   short_term: "Short-term relationship",
   open_to_either: "Open to either",
   figuring_it_out: "Figuring it out",
-} as const;
+} as const satisfies Record<Intention, string>;

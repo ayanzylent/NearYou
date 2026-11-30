@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sharedConstants } from "../dist/index.js";
+
+function assertDeepFrozen(value) {
+  if (typeof value !== "object" || value === null) return;
+  assert.equal(Object.isFrozen(value), true);
+  for (const child of Object.values(value)) {
+    assertDeepFrozen(child);
+  }
+}
+
+test("sharedConstants is deeply frozen and maintains valid domain invariants", () => {
+  assertDeepFrozen(sharedConstants);
+  assert.ok(sharedConstants.profile.minAge < sharedConstants.profile.maxAge);
+  assert.ok(sharedConstants.media.maxImageBytes > 0);
+  assert.ok(sharedConstants.media.maxImageInputPixels > 0);
+  assert.ok(sharedConstants.chat.maxChatMessageLength > 0);
+});
+
+test("sharedConstants excludes internal DB lifecycle states and server tuning", () => {
+  assert.equal(sharedConstants.chat.connectionStates.includes("unopened"), false);
+  assert.equal(sharedConstants.onboarding.profileStepSlugs.length, 5);
+  assert.equal("mediaStates" in sharedConstants.media, false);
+  assert.equal("cleanupInterval" in sharedConstants.media, false);
+  assert.equal("socketMaxPayloadBytes" in sharedConstants.chat, false);
+  assert.equal("server" in sharedConstants, false);
+});

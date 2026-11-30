@@ -1,5 +1,6 @@
 "use client";
 
+import { profileConstants } from "@dating/constants";
 import { format, parseISO, subYears } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
@@ -49,7 +50,7 @@ export function BirthDatePicker({ value, onChange, ...props }: BirthDatePickerPr
           mode="single"
           required
           selected={selected}
-          defaultMonth={selected ?? subYears(today, 18)}
+          defaultMonth={selected ?? subYears(today, profileConstants.minAge)}
           startMonth={firstBirthMonth}
           endMonth={today}
           disabled={{ after: today }}

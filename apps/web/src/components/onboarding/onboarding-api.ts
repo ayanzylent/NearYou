@@ -1,8 +1,15 @@
+import type {
+  Gender,
+  ImageContentType,
+  Intention,
+  MediaKind,
+  OnboardingNextStep,
+  ReviewStatus,
+  UnrestrictedMemberState,
+} from "@dating/constants";
 import { jsonMutation, memberApi } from "@/lib/member-api";
-import type { ProfileStep } from "./onboarding-config";
 
-export type Gender = "female" | "male" | "other";
-export type Intention = "long_term" | "short_term" | "open_to_either" | "figuring_it_out";
+export type { Gender, Intention };
 
 type DatingDetails = {
   name: string;
@@ -16,15 +23,15 @@ type DatingDetails = {
 
 type Review = {
   id: string;
-  status: "pending" | "changes_requested" | "approved";
+  status: ReviewStatus;
   reason?: string;
 };
 
 export type OnboardingSnapshot =
-  | { status: string; nextStep: "restricted" }
+  | { status: string; nextStep: Extract<OnboardingNextStep, "restricted"> }
   | {
-      status: "active" | Review["status"];
-      nextStep: ProfileStep | "under-review" | "approved";
+      status: UnrestrictedMemberState;
+      nextStep: Exclude<OnboardingNextStep, "restricted">;
       revision: number;
       details: DatingDetails;
       profilePicture?: string;
@@ -35,8 +42,8 @@ export type OnboardingSnapshot =
 
 export type ActiveSnapshot = Exclude<OnboardingSnapshot, { nextStep: "restricted" }>;
 
-export type PhotoUploadSlot = "profile" | "gallery" | "selfie";
-export type PhotoContentType = "image/jpeg" | "image/png" | "image/webp";
+export type PhotoUploadSlot = MediaKind;
+export type PhotoContentType = ImageContentType;
 
 type PhotoUploadRequest = {
   requestId: string;

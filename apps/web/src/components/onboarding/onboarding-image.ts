@@ -1,13 +1,16 @@
+import { type ImageContentType, mediaConstants } from "@dating/constants";
 import { ApiError } from "@/lib/member-api";
-import type { PhotoContentType } from "./onboarding-api";
 
-const maxImageBytes = 8 * 1024 * 1024;
-const maxImagePixels = 25_000_000;
+const { imageContentTypes, maxImageBytes, maxImageInputPixels } = mediaConstants;
 const maxImageSide = 2048;
 
-const inspectedPhotos = new WeakMap<File, PhotoContentType>();
+export const maxImageMiB = Math.round(maxImageBytes / (1024 * 1024));
+const maxImageMegapixels = Math.round(maxImageInputPixels / 1_000_000);
+export const imageAccept = [...imageContentTypes, ".jpg", ".jpeg", ".png", ".webp"].join(",");
 
-async function photoContentType(file: File): Promise<PhotoContentType | undefined> {
+const inspectedPhotos = new WeakMap<File, ImageContentType>();
+
+async function photoContentType(file: File): Promise<ImageContentType | undefined> {
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const jpeg = [0xff, 0xd8, 0xff].every((byte, index) => bytes[index] === byte);
   if (jpeg) return "image/jpeg";
@@ -26,7 +29,7 @@ async function photoContentType(file: File): Promise<PhotoContentType | undefine
 }
 
 export async function photoError(file: File) {
-  if (file.size > maxImageBytes) return "Choose a photo no larger than 8 MiB.";
+  if (file.size > maxImageBytes) return `Choose a photo no larger than ${maxImageMiB} MiB.`;
   const contentType = await photoContentType(file);
   if (!contentType) return "Choose a JPEG, PNG, or WebP photo.";
 
@@ -35,8 +38,8 @@ export async function photoError(file: File) {
     const image = new window.Image();
     image.src = url;
     await image.decode();
-    if (image.naturalWidth * image.naturalHeight > maxImagePixels) {
-      return "Choose a photo with a resolution of 25 megapixels or less.";
+    if (image.naturalWidth * image.naturalHeight > maxImageInputPixels) {
+      return `Choose a photo with a resolution of ${maxImageMegapixels} megapixels or less.`;
     }
     inspectedPhotos.set(file, contentType);
   } catch {

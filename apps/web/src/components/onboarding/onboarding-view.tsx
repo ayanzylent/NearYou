@@ -1,5 +1,6 @@
 "use client";
 
+import { profileConstants } from "@dating/constants";
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -26,6 +27,7 @@ import {
   validateStep,
 } from "./onboarding-draft";
 import { DetailsFields, PreferenceFields, RequiredMark } from "./onboarding-fields";
+import { maxImageMiB } from "./onboarding-image";
 import { PhotoFields } from "./onboarding-media";
 import { ProfileReview, SubmissionPreview } from "./onboarding-review";
 import { SelfieFields } from "./onboarding-selfie";
@@ -65,10 +67,12 @@ function describeProblem(problem: unknown): SaveProblem {
         return staleDraft;
       case "INVALID_BIRTH_DATE":
       case "ADULT_REQUIRED":
-        return { message: "Enter a valid date of birth. You must be at least 18 to join." };
+        return {
+          message: `Enter a valid date of birth. You must be at least ${profileConstants.minAge} to join.`,
+        };
       case "IMAGE_TOO_LARGE":
       case "REQUEST_TOO_LARGE":
-        return { message: "Choose an image no larger than 8 MiB." };
+        return { message: `Choose an image no larger than ${maxImageMiB} MiB.` };
       case "UNSUPPORTED_IMAGE":
       case "INVALID_IMAGE":
         return { message: "Choose a valid JPEG, PNG, or WebP image." };

@@ -1,5 +1,6 @@
 "use client";
 
+import { profileConstants } from "@dating/constants";
 import { type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,12 +14,11 @@ import { BirthDatePicker } from "./birth-date-picker";
 import {
   genderLabels,
   intentionLabels,
-  maxBioLength,
-  maxPreferredAge,
-  minPreferredAge,
   type StepErrors,
   useOnboardingDraft,
 } from "./onboarding-draft";
+
+const { minAge, maxAge, maxBioLength } = profileConstants;
 
 const interestLabels = Object.fromEntries(
   [
@@ -228,7 +228,7 @@ export function DetailsFields({ errors }: { errors: StepErrors }) {
             checked={draft.adultConfirmed}
             onCheckedChange={(checked) => update({ adultConfirmed: checked === true })}
           />
-          I confirm that I am at least 18 years old.
+          I confirm that I am at least {minAge} years old.
           <RequiredMark />
         </Label>
         <FieldError id="adult-confirmed-error" message={errors.adultConfirmed} />
@@ -284,8 +284,8 @@ export function PreferenceFields({ errors }: { errors: StepErrors }) {
         </legend>
         <Slider
           className="min-h-11"
-          min={minPreferredAge}
-          max={maxPreferredAge}
+          min={minAge}
+          max={maxAge}
           step={1}
           value={[preferences.ageRange.min, preferences.ageRange.max]}
           thumbLabels={["Minimum age", "Maximum age"]}
@@ -298,8 +298,8 @@ export function PreferenceFields({ errors }: { errors: StepErrors }) {
           }
         />
         <div className="flex justify-between text-xs text-muted-foreground" aria-hidden="true">
-          <span>{minPreferredAge}</span>
-          <span>{maxPreferredAge}</span>
+          <span>{minAge}</span>
+          <span>{maxAge}</span>
         </div>
         <FieldError id="preferred-age-error" message={ageError} />
       </fieldset>

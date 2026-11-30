@@ -1,22 +1,18 @@
 "use client";
 
+import { profileConstants } from "@dating/constants";
 import { ImagePlus, X } from "lucide-react";
 import Image from "next/image";
 import { type ChangeEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { onboardingImage } from "./onboarding-api";
-import {
-  maxGalleryImages,
-  type OnboardingPhoto,
-  type StepErrors,
-  useOnboardingDraft,
-} from "./onboarding-draft";
+import { type OnboardingPhoto, type StepErrors, useOnboardingDraft } from "./onboarding-draft";
 import { FieldError, RequiredMark } from "./onboarding-fields";
-import { photoError } from "./onboarding-image";
+import { imageAccept, maxImageMiB, photoError } from "./onboarding-image";
 
-const imageAccept = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
-const formatHint = "JPEG, PNG, or WebP · Up to 8 MiB each";
+const { maxGalleryImages } = profileConstants;
+const formatHint = `JPEG, PNG, or WebP · Up to ${maxImageMiB} MiB each`;
 
 export function PhotoPreview({ file, alt }: { file: File; alt: string }) {
   const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);

@@ -1,5 +1,6 @@
 "use client";
 
+import { profileReviewConstants, type ReviewDecisionStatus } from "@dating/constants";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ export function ReviewDecisionForm({ reviewId }: { reviewId: string }) {
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
 
-  async function decide(status: "approved" | "changes_requested") {
+  async function decide(status: ReviewDecisionStatus) {
     if (busy || stale) return;
     const feedback = reason.trim();
     if (status === "changes_requested" && !feedback) {
@@ -59,7 +60,7 @@ export function ReviewDecisionForm({ reviewId }: { reviewId: string }) {
         id="review-reason"
         value={reason}
         onChange={(event) => setReason(event.target.value)}
-        maxLength={500}
+        maxLength={profileReviewConstants.maxReasonLength}
         disabled={busy || stale}
       />
       {error && (

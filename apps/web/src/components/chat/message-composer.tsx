@@ -1,5 +1,6 @@
 "use client";
 
+import { chatConstants } from "@dating/constants";
 import { Send, Smile } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ const emojiChoices = [
   ["🙌", "Raised hands"],
 ] as const;
 
-const messageLimit = 1000;
+const messageLimit = chatConstants.maxChatMessageLength;
 
 export function MessageComposer({
   connectionVersion,

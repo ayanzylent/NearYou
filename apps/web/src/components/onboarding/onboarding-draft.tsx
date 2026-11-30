@@ -1,16 +1,13 @@
 "use client";
 
+import { profileConstants } from "@dating/constants";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import type { ActiveSnapshot, Gender, Intention } from "./onboarding-api";
 import type { ProfileStep } from "./onboarding-config";
 
 export { genderLabels, intentionLabels } from "./onboarding-config";
 
-// Values match the onboarding API's dating details and media limits.
-export const maxBioLength = 500;
-export const maxGalleryImages = 6;
-export const minPreferredAge = 18;
-export const maxPreferredAge = 100;
+const { minAge, maxAge, ageTimeZone, maxNameLength, maxBioLength } = profileConstants;
 
 export type OnboardingPhoto =
   | { id: string; file: File; savedId?: string }
@@ -47,7 +44,7 @@ export function draftFromSnapshot(snapshot: ActiveSnapshot): OnboardingDraft {
     gender: details.gender ?? "",
     preferences: details.preferences ?? {
       genders: [],
-      ageRange: { min: minPreferredAge, max: maxPreferredAge },
+      ageRange: { min: minAge, max: maxAge },
     },
     relationshipIntention: details.relationshipIntention ?? "",
     bio: details.bio ?? "",
@@ -115,7 +112,7 @@ export type StepErrors = Partial<
 >;
 
 const indiaCalendar = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Kolkata",
+  timeZone: ageTimeZone,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -139,7 +136,7 @@ export function ageInIndia(birthDate: string, now = new Date()): number | null {
 }
 
 function validAge(value: number) {
-  return Number.isInteger(value) && value >= minPreferredAge && value <= maxPreferredAge;
+  return Number.isInteger(value) && value >= minAge && value <= maxAge;
 }
 
 export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErrors {
@@ -148,21 +145,28 @@ export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErr
     const name = draft.name.trim();
     const age = ageInIndia(draft.dateOfBirth);
     if (!name) errors.name = "Enter your name.";
-    else if ([...name].length > 80) errors.name = "Use 80 characters or fewer.";
+    else if ([...name].length > maxNameLength) {
+      errors.name = `Use ${maxNameLength} characters or fewer.`;
+    }
     if (age === null) errors.dateOfBirth = "Select a valid date of birth.";
-    else if (age < 18) errors.dateOfBirth = "You must be 18 or older to join.";
-    if (!draft.adultConfirmed) errors.adultConfirmed = "Confirm that you are at least 18.";
+    else if (age < minAge) errors.dateOfBirth = `You must be ${minAge} or older to join.`;
+    if (!draft.adultConfirmed) errors.adultConfirmed = `Confirm that you are at least ${minAge}.`;
     if (!draft.gender) errors.gender = "Select your gender.";
   }
   if (step === "preferences") {
     const { genders, ageRange } = draft.preferences;
     if (genders.length === 0) errors.preferredGenders = "Select at least one option.";
-    if (!validAge(ageRange.min)) errors.min = "Choose a whole-number age from 18 to 100.";
-    if (!validAge(ageRange.max)) errors.max = "Choose a whole-number age from 18 to 100.";
-    else if (!errors.min && ageRange.max < ageRange.min) {
+    if (!validAge(ageRange.min)) {
+      errors.min = `Choose a whole-number age from ${minAge} to ${maxAge}.`;
+    }
+    if (!validAge(ageRange.max)) {
+      errors.max = `Choose a whole-number age from ${minAge} to ${maxAge}.`;
+    } else if (!errors.min && ageRange.max < ageRange.min) {
       errors.max = "Maximum age must be at least the minimum age.";
     }
-    if ([...draft.bio].length > maxBioLength) errors.bio = "Use 500 characters or fewer.";
+    if ([...draft.bio].length > maxBioLength) {
+      errors.bio = `Use ${maxBioLength} characters or fewer.`;
+    }
   }
   if (step === "photo" && !draft.profilePicture)
     errors.profilePicture = "Add a main profile photo.";

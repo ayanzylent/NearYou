@@ -1,5 +1,6 @@
 "use client";
 
+import { type AccountStatus, type StaffRole, staffConstants } from "@dating/constants";
 import { UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -21,19 +22,22 @@ import { ApiError, jsonMutation, memberApi } from "@/lib/member-api";
 
 const statusLabels = {
   active: "Active",
+  pending: "Pending review",
+  changes_requested: "Changes requested",
+  approved: "Approved",
   paused: "Paused",
   deactivated: "Deactivated",
   under_review: "Under review",
   suspended: "Suspended",
   banned: "Banned",
-};
+} as const satisfies Record<AccountStatus, string>;
 
 export type StaffAccount = {
   id: string;
   name: string;
   email: string;
-  role: "admin" | "staff";
-  status: keyof typeof statusLabels;
+  role: StaffRole;
+  status: AccountStatus;
 };
 
 const actionErrors: Record<string, string> = {
@@ -198,7 +202,7 @@ export function StaffManagement({
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="off"
-              maxLength={254}
+              maxLength={staffConstants.maxEmailLength}
               required
               disabled={adding}
               aria-describedby={error ? "add-staff-error" : undefined}

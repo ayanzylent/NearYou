@@ -12,12 +12,13 @@
   },
   "scripts": {
     "dev": "turbo run dev",
-    "dev:web": "pnpm --filter @dating/web dev",
-    "dev:server": "pnpm --filter @dating/server dev",
+    "dev:web": "pnpm --filter @dating/constants build && pnpm --filter @dating/web dev",
+    "dev:server": "pnpm --filter @dating/constants build && pnpm --filter @dating/server dev",
     "build": "turbo run build",
     "start": "turbo run start",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
     "format": "biome format --write .",
     "check": "biome check ."
   },

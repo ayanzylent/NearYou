@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sharedConstants } from "@dating/constants";
+import Fastify from "fastify";
+import { constantsPlugin } from "../src/plugins/constants.plugin.js";
+
+test("constantsPlugin composes shared domain constants with server-only settings", async () => {
+  const app = Fastify();
+  await app.register(constantsPlugin);
+
+  assert.equal(app.constants.account, sharedConstants.account);
+  assert.equal(app.constants.profile, sharedConstants.profile);
+  assert.equal(app.constants.onboarding, sharedConstants.onboarding);
+  assert.equal(app.constants.chat.connectionStates[0], "unopened");
+  assert.deepEqual(
+    app.constants.chat.connectionStates.slice(1),
+    sharedConstants.chat.connectionStates,
+  );
+  assert.ok(app.constants.media.mediaStates.includes("delete_pending"));
+  assert.equal(app.constants.server.readinessTimeoutMs, 2_000);
+
+  await app.close();
+});

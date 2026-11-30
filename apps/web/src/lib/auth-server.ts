@@ -1,5 +1,6 @@
 import "server-only";
 
+import { type Role, roles } from "@dating/constants";
 import { getSessionCookie } from "better-auth/cookies";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,8 +9,12 @@ import { type OnboardingSnapshot, onboardingPath } from "@/components/onboarding
 import { ApiError } from "./member-api";
 
 type PageSession = {
-  user: { id: string; role: "member" | "staff" | "admin"; status: string };
+  user: { id: string; role: Role; status: string };
 };
+
+function isRole(value: unknown): value is Role {
+  return typeof value === "string" && (roles as readonly string[]).includes(value);
+}
 
 async function fetchPageApi(path: string, requestHeaders: Headers) {
   const api = new URL(process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001");
@@ -37,12 +42,7 @@ export const getPageSession = cache(async (): Promise<PageSession | null> => {
   if (session === null) return null;
   const { id, role } = session.user ?? {};
   const status = session.user?.status ?? "active";
-  if (
-    typeof id !== "string" ||
-    !id ||
-    (role !== "member" && role !== "staff" && role !== "admin") ||
-    typeof status !== "string"
-  ) {
+  if (typeof id !== "string" || !id || !isRole(role) || typeof status !== "string") {
     throw new Error("Could not verify your session.");
   }
   return { user: { id, role, status } };

@@ -1,11 +1,12 @@
 "use client";
 
+import { type ChatReportStatus, chatReportsConstants } from "@dating/constants";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError, memberApi } from "@/lib/member-api";
 import { chatDate, chatTime, type Page, requestError } from "./chat-api";
 
-type ReportStatus = "open" | "resolved";
+type ReportStatus = ChatReportStatus;
 type Report = {
   id: string;
   reporterId: string;
@@ -187,6 +188,11 @@ function ReportQueue({ status }: { status: ReportStatus }) {
   );
 }
 
+const reportStatusLabels = {
+  open: "Open",
+  resolved: "Resolved",
+} as const satisfies Record<ReportStatus, string>;
+
 export function ChatReportsView() {
   const [status, setStatus] = useState<ReportStatus>("open");
   return (
@@ -194,20 +200,16 @@ export function ChatReportsView() {
       <h1 className="mb-6 text-[2rem]/tight font-semibold tracking-tight">Chat reports</h1>
       <fieldset className="mb-5 flex gap-2">
         <legend className="sr-only">Report status</legend>
-        <Button
-          variant={status === "open" ? "default" : "outline"}
-          aria-pressed={status === "open"}
-          onClick={() => setStatus("open")}
-        >
-          Open
-        </Button>
-        <Button
-          variant={status === "resolved" ? "default" : "outline"}
-          aria-pressed={status === "resolved"}
-          onClick={() => setStatus("resolved")}
-        >
-          Resolved
-        </Button>
+        {chatReportsConstants.statuses.map((entry) => (
+          <Button
+            key={entry}
+            variant={status === entry ? "default" : "outline"}
+            aria-pressed={status === entry}
+            onClick={() => setStatus(entry)}
+          >
+            {reportStatusLabels[entry]}
+          </Button>
+        ))}
       </fieldset>
       <ReportQueue key={status} status={status} />
     </main>

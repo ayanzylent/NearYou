@@ -4,7 +4,12 @@ import { objectId } from "../../schemas/http.js";
 import { createDatingDetails, createReviewSummary } from "../../schemas/profile.js";
 
 const birthDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
-export function createOnboardingSchemas({ account, profile, profileReview }: Constants) {
+export function createOnboardingSchemas({
+  account,
+  onboarding,
+  profile,
+  profileReview,
+}: Constants) {
   const gallery = Type.Array(objectId, { maxItems: profile.maxGalleryImages, uniqueItems: true });
   const datingDetails = createDatingDetails(profile);
   const reviewSummary = createReviewSummary(profileReview);
@@ -27,16 +32,7 @@ export function createOnboardingSchemas({ account, profile, profileReview }: Con
   const onboardingSnapshot = Type.Object({
     status: Type.Enum(account.accountStates),
     revision: Type.Optional(Type.Integer()),
-    nextStep: Type.Enum([
-      "restricted",
-      "details",
-      "preferences",
-      "photo",
-      "verification",
-      "review",
-      "under-review",
-      "approved",
-    ]),
+    nextStep: Type.Enum(onboarding.onboardingNextSteps),
     details: Type.Optional(
       Type.Object({
         name: Type.String(),

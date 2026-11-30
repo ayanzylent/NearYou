@@ -1,3 +1,4 @@
+import { displayTimeZone } from "@dating/constants";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -15,7 +16,7 @@ type ReviewQueue = {
 const submissionDate = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
   timeStyle: "short",
-  timeZone: "Asia/Kolkata",
+  timeZone: displayTimeZone,
 });
 
 export default async function ProfileReviewsPage({
