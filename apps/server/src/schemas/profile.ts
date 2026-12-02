@@ -24,13 +24,13 @@ export function createProfilePreferences({ genders, minAge, maxAge }: Constants[
 }
 
 export function createDatingDetails(profile: Constants["profile"]) {
-  const { genders, intentions, maxBioLength, maxInterestLength, maxInterests } = profile;
+  const { genders, intentions, interests, maxBioLength, maxInterests } = profile;
   return {
     gender: Type.Optional(Type.Enum(genders)),
     preferences: Type.Optional(createProfilePreferences(profile)),
     bio: Type.Optional(Type.String({ maxLength: maxBioLength })),
     interests: Type.Optional(
-      Type.Array(Type.String({ minLength: 1, maxLength: maxInterestLength }), {
+      Type.Array(Type.Enum(interests), {
         maxItems: maxInterests,
         uniqueItems: true,
       }),

@@ -2,6 +2,7 @@ import type {
   Gender,
   ImageContentType,
   Intention,
+  Interest,
   MediaKind,
   OnboardingNextStep,
   ReviewStatus,
@@ -9,7 +10,7 @@ import type {
 } from "@dating/constants";
 import { jsonMutation, memberApi } from "@/lib/member-api";
 
-export type { Gender, Intention };
+export type { Gender, Intention, Interest };
 
 type DatingDetails = {
   name: string;
@@ -18,7 +19,7 @@ type DatingDetails = {
   preferences?: { genders: Gender[]; ageRange: { min: number; max: number } };
   relationshipIntention?: Intention;
   bio?: string;
-  interests?: string[];
+  interests?: Interest[];
 };
 
 type Review = {
@@ -69,7 +70,6 @@ type PhotoUploadCompletion = {
 
 type DetailsInput = Omit<DatingDetails, "relationshipIntention"> & {
   dateOfBirth: string;
-  adultConfirmed: true;
   relationshipIntention?: Intention | null;
 };
 

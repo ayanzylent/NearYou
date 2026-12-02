@@ -13,6 +13,15 @@ function assertDeepFrozen(value) {
 test("sharedConstants is deeply frozen and maintains valid domain invariants", () => {
   assertDeepFrozen(sharedConstants);
   assert.ok(sharedConstants.profile.minAge < sharedConstants.profile.maxAge);
+  assert.ok(sharedConstants.profile.interests.length > 0);
+  assert.deepEqual(Object.keys(sharedConstants.profile.interestLabels), [
+    ...sharedConstants.profile.interests,
+  ]);
+  for (const key of sharedConstants.profile.interests) {
+    const label = sharedConstants.profile.interestLabels[key];
+    assert.equal(typeof label, "string");
+    assert.ok(label.length > 0);
+  }
   assert.ok(sharedConstants.media.maxImageBytes > 0);
   assert.ok(sharedConstants.media.maxImageInputPixels > 0);
   assert.ok(sharedConstants.chat.maxChatMessageLength > 0);

@@ -11,7 +11,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import type { ProfileStep } from "./onboarding-config";
-import { ageInIndia, genderLabels, intentionLabels, type ProfilePreview } from "./onboarding-draft";
+import {
+  ageInIndia,
+  genderLabels,
+  intentionLabels,
+  interestLabels,
+  type ProfilePreview,
+} from "./onboarding-draft";
 import { ProfilePhoto } from "./onboarding-media";
 
 const birthDateFormat = new Intl.DateTimeFormat("en-IN", {
@@ -109,7 +115,9 @@ export function ProfileReview({
             </Detail>
           )}
           {profile.interests.length > 0 && (
-            <Detail label="Interests">{profile.interests.join(", ")}</Detail>
+            <Detail label="Interests">
+              {profile.interests.map((interest) => interestLabels[interest]).join(", ")}
+            </Detail>
           )}
         </dl>
       </ReviewSection>

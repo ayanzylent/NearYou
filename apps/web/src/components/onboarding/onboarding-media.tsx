@@ -9,10 +9,9 @@ import { cn } from "@/lib/utils";
 import { onboardingImage } from "./onboarding-api";
 import { type OnboardingPhoto, type StepErrors, useOnboardingDraft } from "./onboarding-draft";
 import { FieldError, RequiredMark } from "./onboarding-fields";
-import { imageAccept, maxImageMiB, photoError } from "./onboarding-image";
+import { imageAccept, photoError } from "./onboarding-image";
 
 const { maxGalleryImages } = profileConstants;
-const formatHint = `JPEG, PNG, or WebP · Up to ${maxImageMiB} MiB each`;
 
 export function PhotoPreview({ file, alt }: { file: File; alt: string }) {
   const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);
@@ -222,7 +221,6 @@ export function PhotoFields({
           onValidationChange={onValidationChange}
           onSelect={([file]) => update({ profilePicture: { id: "profile", file } })}
         />
-        <p className="text-sm text-muted-foreground">{formatHint}</p>
       </section>
       <section
         className="flex flex-col gap-3 border-t border-border pt-5"
@@ -230,10 +228,10 @@ export function PhotoFields({
       >
         <div>
           <h2 className="font-medium" id="gallery-heading">
-            Gallery photos <span className="font-normal text-muted-foreground">· Optional</span>
+            Gallery photos
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {media.length} of {maxGalleryImages} photos · {formatHint}
+            {media.length} of {maxGalleryImages} photos
           </p>
         </div>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">

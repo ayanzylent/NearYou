@@ -2,12 +2,12 @@
 
 import { profileConstants } from "@dating/constants";
 import { createContext, type ReactNode, useContext, useState } from "react";
-import type { ActiveSnapshot, Gender, Intention } from "./onboarding-api";
+import type { ActiveSnapshot, Gender, Intention, Interest } from "./onboarding-api";
 import type { ProfileStep } from "./onboarding-config";
 
-export { genderLabels, intentionLabels } from "./onboarding-config";
+export { genderLabels, intentionLabels, interestLabels } from "./onboarding-config";
 
-const { minAge, maxAge, ageTimeZone, maxNameLength, maxBioLength } = profileConstants;
+const { minAge, maxAge, ageTimeZone, maxNameLength, maxBioLength, maxInterests } = profileConstants;
 
 export type OnboardingPhoto =
   | { id: string; file: File; savedId?: string }
@@ -20,7 +20,6 @@ export function savedPhoto(id: string): OnboardingPhoto {
 export type OnboardingDraft = {
   name: string;
   dateOfBirth: string;
-  adultConfirmed: boolean;
   gender: Gender | "";
   preferences: {
     genders: Gender[];
@@ -28,7 +27,7 @@ export type OnboardingDraft = {
   };
   relationshipIntention: Intention | "";
   bio: string;
-  interests: string[];
+  interests: Interest[];
   profilePicture: OnboardingPhoto | null;
   media: OnboardingPhoto[];
   verificationSelfie: File | null;
@@ -40,7 +39,6 @@ export function draftFromSnapshot(snapshot: ActiveSnapshot): OnboardingDraft {
   return {
     name: details.name,
     dateOfBirth: details.dateOfBirth ?? "",
-    adultConfirmed: Boolean(details.dateOfBirth),
     gender: details.gender ?? "",
     preferences: details.preferences ?? {
       genders: [],
@@ -135,6 +133,12 @@ export function ageInIndia(birthDate: string, now = new Date()): number | null {
   return Number(year) - parsed.getUTCFullYear() - Number(beforeBirthday);
 }
 
+export function birthDateError(dateOfBirth: string): string | undefined {
+  const age = ageInIndia(dateOfBirth);
+  if (age === null) return "Select a valid date of birth.";
+  if (age < minAge) return `You must be ${minAge} or older to join.`;
+}
+
 function validAge(value: number) {
   return Number.isInteger(value) && value >= minAge && value <= maxAge;
 }
@@ -143,14 +147,12 @@ export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErr
   const errors: StepErrors = {};
   if (step === "details") {
     const name = draft.name.trim();
-    const age = ageInIndia(draft.dateOfBirth);
+    const dobError = birthDateError(draft.dateOfBirth);
     if (!name) errors.name = "Enter your name.";
     else if ([...name].length > maxNameLength) {
       errors.name = `Use ${maxNameLength} characters or fewer.`;
     }
-    if (age === null) errors.dateOfBirth = "Select a valid date of birth.";
-    else if (age < minAge) errors.dateOfBirth = `You must be ${minAge} or older to join.`;
-    if (!draft.adultConfirmed) errors.adultConfirmed = `Confirm that you are at least ${minAge}.`;
+    if (dobError) errors.dateOfBirth = dobError;
     if (!draft.gender) errors.gender = "Select your gender.";
   }
   if (step === "preferences") {
@@ -166,6 +168,9 @@ export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErr
     }
     if ([...draft.bio].length > maxBioLength) {
       errors.bio = `Use ${maxBioLength} characters or fewer.`;
+    }
+    if (draft.interests.length > maxInterests) {
+      errors.interests = `Choose up to ${maxInterests} interests.`;
     }
   }
   if (step === "photo" && !draft.profilePicture)

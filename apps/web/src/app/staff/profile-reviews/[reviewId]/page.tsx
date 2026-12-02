@@ -1,9 +1,13 @@
-import type { Gender, Intention, ReviewStatus } from "@dating/constants";
+import type { Gender, Intention, Interest, ReviewStatus } from "@dating/constants";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { genderLabels, intentionLabels } from "@/components/onboarding/onboarding-config";
+import {
+  genderLabels,
+  intentionLabels,
+  interestLabels,
+} from "@/components/onboarding/onboarding-config";
 import { ReviewDecisionForm } from "@/components/staff/review-decision-form";
 import { getPageApi, requireStaffPage } from "@/lib/auth-server";
 import { ApiError } from "@/lib/member-api";
@@ -23,7 +27,7 @@ type ReviewDetails = {
   gender?: Gender;
   preferences?: { genders: Gender[]; ageRange: { min: number; max: number } };
   bio?: string;
-  interests?: string[];
+  interests?: Interest[];
   relationshipIntention?: Intention;
   profilePicture?: string;
   media: string[];
@@ -64,7 +68,10 @@ export default async function ProfileReviewPage({
       label: "Looking for",
       value: profile.relationshipIntention && intentionLabels[profile.relationshipIntention],
     },
-    { label: "Interests", value: profile.interests?.join(", ") },
+    {
+      label: "Interests",
+      value: profile.interests?.map((interest) => interestLabels[interest]).join(", "),
+    },
     { label: "Bio", value: profile.bio },
   ];
   const images = [

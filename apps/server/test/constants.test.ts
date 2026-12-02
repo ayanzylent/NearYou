@@ -10,6 +10,9 @@ test("constantsPlugin composes shared domain constants with server-only settings
 
   assert.equal(app.constants.account, sharedConstants.account);
   assert.equal(app.constants.profile, sharedConstants.profile);
+  assert.deepEqual(Object.keys(app.constants.profile.interestLabels), [
+    ...app.constants.profile.interests,
+  ]);
   assert.equal(app.constants.onboarding, sharedConstants.onboarding);
   assert.equal(app.constants.chat.connectionStates[0], "unopened");
   assert.deepEqual(

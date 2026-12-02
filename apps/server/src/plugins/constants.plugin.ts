@@ -2,6 +2,7 @@ import {
   type AccountStatus,
   type Gender,
   type ImageContentType,
+  type Interest,
   type MediaKind,
   type Role,
   sharedConstants,
@@ -64,7 +65,7 @@ const constants = Object.freeze({
 });
 
 export type Constants = typeof constants;
-export type { AccountStatus, Gender, ImageContentType, MediaKind, Role };
+export type { AccountStatus, Gender, ImageContentType, Interest, MediaKind, Role };
 
 declare module "fastify" {
   interface FastifyInstance {

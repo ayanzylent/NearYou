@@ -18,7 +18,6 @@ export function createOnboardingSchemas({
     {
       name: Type.String({ minLength: 1, maxLength: profile.maxNameLength }),
       dateOfBirth: birthDate,
-      adultConfirmed: Type.Literal(true),
       ...datingDetails,
       bio: Type.Optional(Type.Union([optionalDetails.bio, Type.Null()])),
       interests: Type.Optional(Type.Union([optionalDetails.interests, Type.Null()])),

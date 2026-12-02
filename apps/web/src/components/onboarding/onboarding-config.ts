@@ -1,4 +1,10 @@
-import { type Gender, type Intention, type ProfileStep, profileStepSlugs } from "@dating/constants";
+import {
+  type Gender,
+  type Intention,
+  interestLabels,
+  type ProfileStep,
+  profileStepSlugs,
+} from "@dating/constants";
 
 const stepTitles = {
   details: "Your details",
@@ -14,6 +20,7 @@ export const profileSteps = profileStepSlugs.map((slug) => ({
 }));
 
 export type { ProfileStep };
+export { interestLabels };
 
 export const genderLabels = {
   female: "Woman",

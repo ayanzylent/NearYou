@@ -1,5 +1,5 @@
 import { type Model, model, Schema, type Types } from "mongoose";
-import type { Constants, Gender } from "../../plugins/constants.plugin.js";
+import type { Constants, Gender, Interest } from "../../plugins/constants.plugin.js";
 
 interface IAgeRange {
   min: number;
@@ -16,7 +16,7 @@ export interface IProfile {
   gender?: Gender | null;
   preferences?: IProfilePreferences | null;
   bio?: string | null;
-  interests: string[];
+  interests: Interest[];
   relationshipIntention?: Constants["profile"]["intentions"][number] | null;
   profilePicture?: Types.ObjectId | null;
   media: Types.ObjectId[];
@@ -32,12 +32,13 @@ export let Profile: Model<IProfile>;
 export function initializeProfileModel({
   genders,
   intentions,
+  interests,
   maxGalleryImages,
   minAge,
   maxAge,
 }: Pick<
   Constants["profile"],
-  "genders" | "intentions" | "maxGalleryImages" | "minAge" | "maxAge"
+  "genders" | "intentions" | "interests" | "maxGalleryImages" | "minAge" | "maxAge"
 >) {
   if (Profile) return Profile;
 
@@ -63,7 +64,7 @@ export function initializeProfileModel({
       gender: { type: String, enum: genders },
       preferences: preferencesSchema,
       bio: String,
-      interests: { type: [String], required: true, default: [] },
+      interests: { type: [String], enum: interests, required: true, default: [] },
       relationshipIntention: { type: String, enum: intentions },
       profilePicture: objectId,
       media: {

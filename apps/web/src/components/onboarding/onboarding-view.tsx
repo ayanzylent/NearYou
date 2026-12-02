@@ -361,7 +361,6 @@ export function OnboardingView({
           name: name.trim(),
           dateOfBirth,
           gender: gender || undefined,
-          adultConfirmed: true as const,
         };
         const details =
           step === "details"

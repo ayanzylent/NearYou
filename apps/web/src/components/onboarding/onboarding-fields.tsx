@@ -12,30 +12,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BirthDatePicker } from "./birth-date-picker";
 import {
+  birthDateError,
   genderLabels,
   intentionLabels,
+  interestLabels,
   type StepErrors,
   useOnboardingDraft,
 } from "./onboarding-draft";
 
 const { minAge, maxAge, maxBioLength } = profileConstants;
-
-const interestLabels = Object.fromEntries(
-  [
-    "Music",
-    "Movies",
-    "Reading",
-    "Cooking",
-    "Travel",
-    "Fitness",
-    "Sports",
-    "Outdoors",
-    "Gaming",
-    "Photography",
-    "Art",
-    "Dancing",
-  ].map((interest) => [interest, interest]),
-);
 
 export function RequiredMark() {
   return (
@@ -203,6 +188,9 @@ function Choices<Value extends string>({
 
 export function DetailsFields({ errors }: { errors: StepErrors }) {
   const { draft, update } = useOnboardingDraft();
+  const dateOfBirthError =
+    errors.dateOfBirth ?? (draft.dateOfBirth ? birthDateError(draft.dateOfBirth) : undefined);
+
   return (
     <div className="flex flex-col gap-6">
       <Field id="name" label="Your name" error={errors.name} required>
@@ -214,25 +202,13 @@ export function DetailsFields({ errors }: { errors: StepErrors }) {
           onChange={(event) => update({ name: event.target.value })}
         />
       </Field>
-      <Field id="date-of-birth" label="Date of birth" error={errors.dateOfBirth} required>
+      <Field id="date-of-birth" label="Date of birth" error={dateOfBirthError} required>
         <BirthDatePicker
-          {...fieldAttributes("date-of-birth", errors.dateOfBirth)}
+          {...fieldAttributes("date-of-birth", dateOfBirthError)}
           value={draft.dateOfBirth}
-          onChange={(dateOfBirth) => update({ dateOfBirth, adultConfirmed: false })}
+          onChange={(dateOfBirth) => update({ dateOfBirth })}
         />
       </Field>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="adult-confirmed" className="min-h-11 cursor-pointer leading-normal">
-          <Checkbox
-            {...fieldAttributes("adult-confirmed", errors.adultConfirmed)}
-            checked={draft.adultConfirmed}
-            onCheckedChange={(checked) => update({ adultConfirmed: checked === true })}
-          />
-          I confirm that I am at least {minAge} years old.
-          <RequiredMark />
-        </Label>
-        <FieldError id="adult-confirmed-error" message={errors.adultConfirmed} />
-      </div>
       <Choices
         name="gender"
         legend="Your gender"
@@ -345,6 +321,7 @@ function AboutFields({ errors }: { errors: StepErrors }) {
               : [...current.interests, interest],
           }))
         }
+        error={errors.interests}
         multiple
         pillOptions
         required={false}
