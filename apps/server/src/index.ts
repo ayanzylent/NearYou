@@ -11,14 +11,14 @@ async function start() {
     app.log.info({ port, address }, `Server is running at port ${port}`);
     await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
   } finally {
-    await app.close().catch(() => {
-      app.log.error("Failed to close API server");
+    await app.close().catch((error: unknown) => {
+      app.log.error({ err: error }, "Failed to close API server");
       process.exitCode = 1;
     });
   }
 }
 
-await start().catch(() => {
-  console.error("Failed to start API server");
+await start().catch((error: unknown) => {
+  console.error("Failed to start API server", error);
   process.exitCode = 1;
 });

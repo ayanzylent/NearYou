@@ -18,10 +18,11 @@ export async function authenticate(request: FastifyRequest) {
     .catch((error: unknown) => {
       if (isAPIError(error)) {
         if (error.statusCode === 401) return null;
-        if (error.statusCode === 500 && error.body?.code === "FAILED_TO_GET_SESSION")
-          throw new ApiError(503, "AUTH_UNAVAILABLE");
+        if (error.statusCode === 500 && error.body?.code === "FAILED_TO_GET_SESSION") {
+          throw new ApiError(503, "AUTH_UNAVAILABLE", { cause: error });
+        }
       }
-      throw new ApiError(500, "INTERNAL_ERROR");
+      throw new ApiError(500, "INTERNAL_ERROR", { cause: error });
     });
   if (!session) throw new ApiError(401, "SIGN_IN_REQUIRED");
 
@@ -29,8 +30,11 @@ export async function authenticate(request: FastifyRequest) {
   if (typeof id !== "string" || !Types.ObjectId.isValid(id))
     throw new ApiError(401, "SIGN_IN_REQUIRED");
   const { roles, accountStates } = request.server.constants.account;
-  if (!roles.includes(role) || !accountStates.includes(status))
-    throw new ApiError(500, "INTERNAL_ERROR");
+  if (!roles.includes(role) || !accountStates.includes(status)) {
+    throw new ApiError(500, "INTERNAL_ERROR", {
+      cause: new Error(`Invalid claim: ${role}/${status}`),
+    });
+  }
   request.auth = { userId: id.toLowerCase(), role, status };
 }
 

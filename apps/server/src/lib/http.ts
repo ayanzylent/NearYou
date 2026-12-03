@@ -11,8 +11,9 @@ export class ApiError extends Error {
   constructor(
     public readonly statusCode: number,
     public readonly code: string,
+    options?: ErrorOptions,
   ) {
-    super(code);
+    super(code, options);
   }
 }
 
@@ -26,8 +27,8 @@ export async function sendPrivateImage(
   storage: MediaStore,
   asset: { _id: Types.ObjectId | string; kind: MediaKind; contentType: string },
 ) {
-  const stream = await storage.get(mediaObjectKey(asset)).catch(() => {
-    throw new ApiError(503, "MEDIA_UNAVAILABLE");
+  const stream = await storage.get(mediaObjectKey(asset)).catch((error: unknown) => {
+    throw new ApiError(503, "MEDIA_UNAVAILABLE", { cause: error });
   });
   return reply
     .code(200)

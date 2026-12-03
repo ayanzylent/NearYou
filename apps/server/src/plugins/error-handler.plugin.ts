@@ -16,7 +16,7 @@ export const errorHandlerPlugin = fp(
       if (statusCode < 400 || statusCode > 599) statusCode = 500;
       const code = errorCode(error, statusCode);
       if (statusCode >= 500) {
-        request.log.error({ code, route: request.routeOptions.url }, "Request failed");
+        request.log.error({ err: error, code, route: request.routeOptions.url }, "Request failed");
       }
       void reply.code(statusCode).send({ success: false, error: code, statusCode });
     });

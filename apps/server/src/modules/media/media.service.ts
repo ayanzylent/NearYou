@@ -86,8 +86,8 @@ export async function reserveMediaUpload(
       sizeBytes: asset.sizeBytes,
       createdAt: asset.createdAt,
     })
-    .catch(() => {
-      throw new ApiError(503, "MEDIA_UNAVAILABLE");
+    .catch((error: unknown) => {
+      throw new ApiError(503, "MEDIA_UNAVAILABLE", { cause: error });
     });
   return {
     created,
@@ -179,9 +179,11 @@ export async function completeMediaUpload(
   const objectKey = mediaObjectKey(initial);
   const header =
     initial.state === "reserved"
-      ? await storage.readHeader(objectKey, media.maxHeaderInspectionBytes).catch(() => {
-          throw new ApiError(503, "MEDIA_UNAVAILABLE");
-        })
+      ? await storage
+          .readHeader(objectKey, media.maxHeaderInspectionBytes)
+          .catch((error: unknown) => {
+            throw new ApiError(503, "MEDIA_UNAVAILABLE", { cause: error });
+          })
       : null;
 
   const result = await mongoose.connection.transaction(async (session) => {

@@ -64,7 +64,11 @@ export async function buildApp(): Promise<FastifyInstance> {
     await app.ready();
     return app;
   } catch (error) {
-    await app.close().catch(() => app.log.error("Failed to close API server"));
+    await app
+      .close()
+      .catch((closeError: unknown) =>
+        app.log.error({ err: closeError }, "Failed to close API server"),
+      );
     throw error;
   }
 }

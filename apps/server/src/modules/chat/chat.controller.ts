@@ -193,7 +193,7 @@ export function createChatEvents(
           if (!(error instanceof ApiError) || error.statusCode >= 500) {
             const code = error instanceof ApiError ? error.code : "INTERNAL_ERROR";
             request.log.error(
-              { code, route: request.routeOptions.url },
+              { err: error, code, route: request.routeOptions.url },
               "Chat session revalidation failed",
             );
           }

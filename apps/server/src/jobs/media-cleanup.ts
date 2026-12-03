@@ -61,8 +61,8 @@ export async function cleanMedia(
     const assetId = asset._id.toHexString();
     try {
       await storage.delete(mediaObjectKey(asset));
-    } catch {
-      logger.warn({ assetId }, "Media removal will be retried");
+    } catch (error) {
+      logger.warn({ err: error, assetId }, "Media removal will be retried");
       if (asset.state === "delete_pending") {
         await MediaAsset.updateOne(
           { _id: asset._id, state: "delete_pending" },
@@ -85,7 +85,9 @@ export function startMediaCleanup(
   const run = () => {
     if (running) return;
     running = cleanMedia(storage, logger, media)
-      .catch(() => logger.error("Media cleanup failed and will be retried"))
+      .catch((error: unknown) =>
+        logger.error({ err: error }, "Media cleanup failed and will be retried"),
+      )
       .finally(() => {
         running = undefined;
       });
