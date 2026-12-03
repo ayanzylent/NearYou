@@ -37,8 +37,7 @@ const descriptions: Record<ProfileStep, string> = {
   details: "Start with the basics so we can set up your profile.",
   preferences: "Tell us who you’d like to meet and what you’re looking for.",
   photo: "Choose a clear photo of yourself, then add a few more if you’d like.",
-  verification:
-    "Use good lighting and look straight at the camera. Raise one open hand beside your face and keep both fully in frame.",
+  verification: "Look straight at the camera in good lighting with one open hand beside your face.",
   review: "Check your details, preferences, and photos before previewing your submission.",
 };
 
@@ -107,6 +106,7 @@ export function OnboardingView({
   const [pending, setPending] = useState(false);
   const [uploadPhase, setUploadPhase] = useState<PhotoUploadPhase>();
   const [photosChecking, setPhotosChecking] = useState(0);
+  const [selfieCameraActive, setSelfieCameraActive] = useState(false);
   const [error, setError] = useState<SaveProblem>();
   const busy = useRef(false);
   const saved = useRef(initialSnapshot);
@@ -152,6 +152,7 @@ export function OnboardingView({
     focusHeading.current = true;
     setAttempted(false);
     setError(undefined);
+    setSelfieCameraActive(false);
     setScreen(next);
   }
 
@@ -385,6 +386,8 @@ export function OnboardingView({
 
   const previous = beforeEdit ? "review" : profileSteps[stepIndex - 1]?.slug;
   const editWasSaved = beforeEdit && beforeEdit.revision !== saved.current.revision;
+  const hasSelfie = Boolean(draft.verificationSelfie) || draft.hasSavedSelfie;
+  const showSubmit = step !== "verification" || (hasSelfie && !selfieCameraActive);
   const backClasses = "h-auto min-h-11 min-w-0 shrink py-2 text-left whitespace-normal";
   const changeReason =
     initialSnapshot.review?.status === "changes_requested"
@@ -465,7 +468,12 @@ export function OnboardingView({
           {step === "photo" && (
             <PhotoFields errors={errors} onValidationChange={markPhotoValidation} />
           )}
-          {step === "verification" && <SelfieFields error={errors.verificationSelfie} />}
+          {step === "verification" && (
+            <SelfieFields
+              error={errors.verificationSelfie}
+              onCameraActiveChange={setSelfieCameraActive}
+            />
+          )}
           {step === "review" && (
             <ProfileReview
               profile={profilePreview(draft)}
@@ -475,30 +483,34 @@ export function OnboardingView({
             />
           )}
         </div>
-        <footer className="mt-auto pt-6 pb-[max(22px,env(safe-area-inset-bottom))]">
-          {errorMessage}
-          <p
-            role="status"
-            className={uploadPhase ? "pb-2 text-center text-sm text-muted-foreground" : "sr-only"}
-          >
-            {uploadPhase}
-          </p>
-          <Button
-            type="submit"
-            size="lg"
-            disabled={pending || error?.reload || photosChecking > 0}
-            className="h-auto min-h-11 w-full justify-between py-2 text-left whitespace-normal"
-          >
-            {pending
-              ? "Saving…"
-              : step === "review"
-                ? "Preview submission"
-                : beforeEdit
-                  ? "Save and return to review"
-                  : "Continue"}
-            <ArrowRight aria-hidden="true" />
-          </Button>
-        </footer>
+        {(showSubmit || error || uploadPhase) && (
+          <footer className="mt-auto pt-6 pb-[max(22px,env(safe-area-inset-bottom))]">
+            {errorMessage}
+            <p
+              role="status"
+              className={uploadPhase ? "pb-2 text-center text-sm text-muted-foreground" : "sr-only"}
+            >
+              {uploadPhase}
+            </p>
+            {showSubmit && (
+              <Button
+                type="submit"
+                size="lg"
+                disabled={pending || error?.reload || photosChecking > 0}
+                className="h-auto min-h-11 w-full justify-between py-2 text-left whitespace-normal"
+              >
+                {pending
+                  ? "Saving…"
+                  : step === "review"
+                    ? "Preview submission"
+                    : beforeEdit
+                      ? "Save and return to review"
+                      : "Continue"}
+                <ArrowRight aria-hidden="true" />
+              </Button>
+            )}
+          </footer>
+        )}
       </form>
     </section>
   );

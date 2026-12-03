@@ -79,7 +79,7 @@ export function ProfileReview({
     <div className="@container">
       <div className="mb-5 flex items-center gap-4 [@container(max-width:12rem)]:flex-col [@container(max-width:12rem)]:items-start">
         {profilePicture && (
-          <div className="relative h-[73px] w-[65px] shrink-0 overflow-hidden rounded-lg bg-muted">
+          <div className="relative size-[72px] shrink-0 overflow-hidden rounded-lg bg-muted">
             <ProfilePhoto photo={profilePicture} alt="Main profile photo" />
           </div>
         )}

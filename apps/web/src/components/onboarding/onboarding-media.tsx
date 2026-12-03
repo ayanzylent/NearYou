@@ -42,7 +42,7 @@ function PhotoTile({
   label,
   emptyText,
   photo,
-  portrait = false,
+  featured = false,
   onSelect,
   onSelectionError,
   onValidationChange,
@@ -53,7 +53,7 @@ function PhotoTile({
   label: string;
   emptyText?: string;
   photo?: { value: OnboardingPhoto; alt: string; removeLabel: string; onRemove: () => void };
-  portrait?: boolean;
+  featured?: boolean;
   onSelect: (files: File[]) => void;
   onSelectionError?: (message: string) => void;
   onValidationChange: (active: boolean) => void;
@@ -115,7 +115,7 @@ function PhotoTile({
   }
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2", portrait && "mx-auto w-[76%] max-w-[247px]")}>
+    <div className={cn("flex min-w-0 flex-col gap-2", featured && "mx-auto w-[76%] max-w-[247px]")}>
       <input
         ref={input}
         type="file"
@@ -125,7 +125,7 @@ function PhotoTile({
         hidden
         onChange={selectPhotos}
       />
-      <div className={cn("relative", portrait ? "aspect-[4/4.7]" : "aspect-square")}>
+      <div className="relative aspect-square">
         <Button
           ref={trigger}
           type="button"
@@ -204,7 +204,7 @@ export function PhotoFields({
           <RequiredMark />
         </h2>
         <PhotoTile
-          portrait
+          featured
           label={profilePicture ? "Replace main profile photo" : "Add photo to profile"}
           emptyText="Add photo"
           photo={

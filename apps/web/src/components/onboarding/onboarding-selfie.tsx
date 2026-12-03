@@ -1,15 +1,38 @@
 "use client";
 
-import { Camera, Hand, LockKeyhole, RotateCcw } from "lucide-react";
+import { Camera, Check, RotateCcw, X } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useOnboardingDraft } from "./onboarding-draft";
 import { FieldError } from "./onboarding-fields";
 import { PhotoPreview } from "./onboarding-media";
 
 const cameraButtonClasses = "h-auto min-h-11 w-full py-2 whitespace-normal";
+
+const selfieExamples = [
+  {
+    src: "/images/selfie-example-avoid-dark.jpg",
+    alt: "Selfie to avoid: face too dark or backlit",
+    good: false,
+  },
+  {
+    src: "/images/selfie-example-avoid-covered.jpg",
+    alt: "Selfie to avoid: face covered with sunglasses and hand",
+    good: false,
+  },
+  {
+    src: "/images/selfie-example-perfect-1.jpg",
+    alt: "Perfect selfie: woman in bright lighting with an open hand beside her face",
+    good: true,
+  },
+  {
+    src: "/images/selfie-example-perfect-2.jpg",
+    alt: "Perfect selfie: man in bright lighting with his face and open hand clearly in frame",
+    good: true,
+  },
+] as const;
 
 function stopTracks(stream: MediaStream | null) {
   for (const track of stream?.getTracks() ?? []) track.stop();
@@ -26,7 +49,13 @@ function capturePhoto(video: HTMLVideoElement) {
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
 }
 
-export function SelfieFields({ error }: { error?: string }) {
+export function SelfieFields({
+  error,
+  onCameraActiveChange,
+}: {
+  error?: string;
+  onCameraActiveChange?: (active: boolean) => void;
+}) {
   const { draft, update } = useOnboardingDraft();
   const selfie = draft.verificationSelfie;
   const hasSelfie = Boolean(selfie) || draft.hasSavedSelfie;
@@ -36,6 +65,14 @@ export function SelfieFields({ error }: { error?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const request = useRef<AbortController | null>(null);
+
+  const setCameraMode = useCallback(
+    (next: "idle" | "opening" | "live" | "capturing") => {
+      setMode(next);
+      onCameraActiveChange?.(next !== "idle");
+    },
+    [onCameraActiveChange],
+  );
 
   const releaseCamera = useCallback(() => {
     stopTracks(stream.current);
@@ -47,9 +84,9 @@ export function SelfieFields({ error }: { error?: string }) {
     request.current?.abort();
     request.current = null;
     releaseCamera();
-    setMode("idle");
+    setCameraMode("idle");
     setReady(false);
-  }, [releaseCamera]);
+  }, [releaseCamera, setCameraMode]);
 
   useEffect(() => {
     window.addEventListener("pagehide", cancelCamera);
@@ -57,8 +94,9 @@ export function SelfieFields({ error }: { error?: string }) {
       window.removeEventListener("pagehide", cancelCamera);
       request.current?.abort();
       releaseCamera();
+      onCameraActiveChange?.(false);
     };
-  }, [cancelCamera, releaseCamera]);
+  }, [cancelCamera, onCameraActiveChange, releaseCamera]);
 
   async function startCamera() {
     cancelCamera();
@@ -71,7 +109,7 @@ export function SelfieFields({ error }: { error?: string }) {
     }
     const operation = new AbortController();
     request.current = operation;
-    setMode("opening");
+    setCameraMode("opening");
     try {
       const media = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -83,7 +121,7 @@ export function SelfieFields({ error }: { error?: string }) {
       }
       stream.current = media;
       video.current.srcObject = media;
-      setMode("live");
+      setCameraMode("live");
       await video.current.play();
     } catch (failure) {
       if (operation.signal.aborted) return;
@@ -100,7 +138,7 @@ export function SelfieFields({ error }: { error?: string }) {
     const operation = request.current;
     const frame = video.current;
     if (!operation || !frame) return;
-    setMode("capturing");
+    setCameraMode("capturing");
     try {
       if (
         !frame.videoWidth ||
@@ -126,91 +164,144 @@ export function SelfieFields({ error }: { error?: string }) {
     }
   }
 
-  const showGuide = mode === "live" || !hasSelfie;
   const message = cameraError || error;
+  const showViewfinder = mode !== "idle" || hasSelfie;
   const errorAttributes = {
     "aria-invalid": Boolean(message),
     "aria-describedby": message ? "selfie-camera-error" : undefined,
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[320px] flex-col gap-4">
-      <div className="relative aspect-[1.05] overflow-hidden rounded-xl bg-muted">
-        <video
-          ref={video}
-          aria-label="Live selfie camera"
-          className="size-full object-cover"
-          hidden={mode !== "live"}
-          autoPlay
-          muted
-          playsInline
-          onCanPlay={() => setReady(true)}
-        />
-        {mode !== "live" &&
-          (selfie ? (
-            <PhotoPreview file={selfie} alt="Your private verification selfie" />
-          ) : draft.hasSavedSelfie ? (
-            <div className="grid size-full place-content-center p-6 text-center text-muted-foreground">
-              Your private selfie is saved.
-            </div>
-          ) : (
-            <Image
-              src="/images/member-selfie.jpg"
-              alt="Example of the selfie pose"
-              width={480}
-              height={600}
-              className="size-full object-cover object-[center_35%] brightness-75"
-            />
+    <div className="flex flex-col gap-5">
+      <section aria-labelledby="selfie-examples-heading" className="border-b border-border pb-4">
+        <h2 id="selfie-examples-heading" className="sr-only">
+          Selfie examples
+        </h2>
+        <ul className="grid grid-cols-4 gap-2 sm:gap-3">
+          {selfieExamples.map((example) => (
+            <li key={example.src} className="min-w-0">
+              <div
+                className={cn(
+                  "relative aspect-square overflow-hidden rounded-xl border bg-muted",
+                  example.good
+                    ? "border-emerald-600/35 dark:border-emerald-500/35"
+                    : "border-red-600/35 dark:border-red-500/35",
+                )}
+              >
+                <Image
+                  src={example.src}
+                  alt={example.alt}
+                  fill
+                  sizes="(max-width: 640px) 22vw, 125px"
+                  className="object-cover"
+                />
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute top-1 right-1 grid size-5 place-items-center rounded-full text-white shadow-xs",
+                    example.good ? "bg-emerald-700" : "bg-red-600",
+                  )}
+                >
+                  {example.good ? (
+                    <Check className="size-3" strokeWidth={3} />
+                  ) : (
+                    <X className="size-3" strokeWidth={3} />
+                  )}
+                </span>
+              </div>
+            </li>
           ))}
-        <Badge
-          variant="secondary"
-          className="absolute top-3 left-3 gap-1 rounded-md bg-black/55 px-2 py-1 text-white"
+        </ul>
+      </section>
+      <div className={cn("flex w-full flex-col gap-3", showViewfinder && "mx-auto max-w-[260px]")}>
+        <div
+          className={cn(
+            "relative overflow-hidden rounded-2xl border border-border",
+            showViewfinder
+              ? "aspect-square bg-muted"
+              : "flex flex-col items-center gap-4 bg-card p-5 text-center",
+          )}
         >
-          <LockKeyhole aria-hidden="true" />
-          {showGuide ? "POSE GUIDE" : "PRIVATE PHOTO"}
-        </Badge>
-        {showGuide && (
-          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-            <div className="absolute top-[18%] left-[27%] h-[54%] w-[46%] rounded-xl border-2 border-dashed border-white/85" />
-            <Hand className="absolute top-[34%] right-[8%] size-9 text-white" strokeWidth={1.35} />
+          <video
+            ref={video}
+            aria-label="Live selfie camera"
+            className="size-full object-cover"
+            hidden={mode !== "live"}
+            autoPlay
+            muted
+            playsInline
+            onCanPlay={() => setReady(true)}
+          />
+          {!showViewfinder ? (
+            <>
+              <div className="space-y-2">
+                <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
+                  <Camera className="size-6" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-medium text-foreground">Take your verification selfie</p>
+              </div>
+              <Button
+                type="button"
+                size="lg"
+                className={cameraButtonClasses}
+                {...errorAttributes}
+                onClick={startCamera}
+              >
+                Open camera
+              </Button>
+            </>
+          ) : mode !== "live" ? (
+            selfie ? (
+              <PhotoPreview file={selfie} alt="Your private verification selfie" />
+            ) : mode === "opening" || mode === "capturing" ? (
+              <div className="grid size-full place-content-center p-6 text-center text-sm text-muted-foreground">
+                {mode === "opening" ? "Opening camera…" : "Capturing…"}
+              </div>
+            ) : (
+              <div className="grid size-full place-content-center p-6 text-center text-muted-foreground">
+                Your private selfie is saved.
+              </div>
+            )
+          ) : null}
+        </div>
+        {showViewfinder && (
+          <div className="flex flex-col items-center gap-2">
+            {mode === "idle" ? (
+              <Button
+                type="button"
+                variant="outline"
+                className={cameraButtonClasses}
+                {...errorAttributes}
+                onClick={startCamera}
+              >
+                <RotateCcw aria-hidden="true" />
+                Retake selfie
+              </Button>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  className={cameraButtonClasses}
+                  {...errorAttributes}
+                  disabled={mode !== "live" || !ready}
+                  onClick={takeSelfie}
+                >
+                  <Camera aria-hidden="true" />
+                  {mode === "opening"
+                    ? "Opening camera…"
+                    : mode === "capturing"
+                      ? "Capturing…"
+                      : "Take selfie"}
+                </Button>
+                <Button type="button" variant="ghost" className="min-h-11" onClick={cancelCamera}>
+                  Cancel
+                </Button>
+              </>
+            )}
           </div>
         )}
+        <FieldError id="selfie-camera-error" message={message} />
       </div>
-      <div className="flex flex-col items-center gap-2">
-        {mode === "idle" ? (
-          <Button
-            type="button"
-            variant="outline"
-            className={cameraButtonClasses}
-            {...errorAttributes}
-            onClick={startCamera}
-          >
-            {hasSelfie ? <RotateCcw aria-hidden="true" /> : <Camera aria-hidden="true" />}
-            {hasSelfie ? "Retake selfie" : "Open camera"}
-          </Button>
-        ) : (
-          <>
-            <Button
-              type="button"
-              className={cameraButtonClasses}
-              {...errorAttributes}
-              disabled={mode !== "live" || !ready}
-              onClick={takeSelfie}
-            >
-              <Camera aria-hidden="true" />
-              {mode === "opening"
-                ? "Opening camera…"
-                : mode === "capturing"
-                  ? "Capturing…"
-                  : "Take selfie"}
-            </Button>
-            <Button type="button" variant="ghost" className="min-h-11" onClick={cancelCamera}>
-              Cancel
-            </Button>
-          </>
-        )}
-      </div>
-      <FieldError id="selfie-camera-error" message={message} />
     </div>
   );
 }
