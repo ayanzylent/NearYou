@@ -25,7 +25,15 @@ export function PhotoPreview({ file, alt }: { file: File; alt: string }) {
   return <Image src={preview.url} alt={alt} className="object-cover" fill unoptimized />;
 }
 
-export function ProfilePhoto({ photo, alt }: { photo: OnboardingPhoto; alt: string }) {
+export function ProfilePhoto({
+  photo,
+  alt,
+  onError,
+}: {
+  photo: OnboardingPhoto;
+  alt: string;
+  onError?: () => void;
+}) {
   if (photo.file) return <PhotoPreview file={photo.file} alt={alt} />;
   return (
     <Image
@@ -34,6 +42,7 @@ export function ProfilePhoto({ photo, alt }: { photo: OnboardingPhoto; alt: stri
       className="object-cover"
       fill
       unoptimized
+      onError={onError}
     />
   );
 }

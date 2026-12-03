@@ -3,7 +3,6 @@ export const profileStepSlugs = Object.freeze([
   "preferences",
   "photo",
   "verification",
-  "review",
 ] as const);
 
 export const onboardingNextSteps = Object.freeze([

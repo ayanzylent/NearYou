@@ -29,7 +29,8 @@ test("sharedConstants is deeply frozen and maintains valid domain invariants", (
 
 test("sharedConstants excludes internal DB lifecycle states and server tuning", () => {
   assert.equal(sharedConstants.chat.connectionStates.includes("unopened"), false);
-  assert.equal(sharedConstants.onboarding.profileStepSlugs.length, 5);
+  assert.equal(sharedConstants.onboarding.profileStepSlugs.length, 4);
+  assert.equal(sharedConstants.onboarding.profileStepSlugs.includes("review"), false);
   assert.equal("mediaStates" in sharedConstants.media, false);
   assert.equal("cleanupInterval" in sharedConstants.media, false);
   assert.equal("socketMaxPayloadBytes" in sharedConstants.chat, false);

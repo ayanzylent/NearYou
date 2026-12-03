@@ -30,12 +30,11 @@ export type OnboardingDraft = {
   interests: Interest[];
   profilePicture: OnboardingPhoto | null;
   media: OnboardingPhoto[];
-  verificationSelfie: File | null;
-  hasSavedSelfie: boolean;
+  verificationSelfie: OnboardingPhoto | null;
 };
 
 export function draftFromSnapshot(snapshot: ActiveSnapshot): OnboardingDraft {
-  const { details, profilePicture, media, hasVerificationSelfie } = snapshot;
+  const { details, profilePicture, media, verificationSelfie } = snapshot;
   return {
     name: details.name,
     dateOfBirth: details.dateOfBirth ?? "",
@@ -49,23 +48,7 @@ export function draftFromSnapshot(snapshot: ActiveSnapshot): OnboardingDraft {
     interests: details.interests ?? [],
     profilePicture: profilePicture ? savedPhoto(profilePicture) : null,
     media: media.map(savedPhoto),
-    verificationSelfie: null,
-    hasSavedSelfie: hasVerificationSelfie,
-  };
-}
-
-export type ProfilePreview = Omit<OnboardingDraft, "verificationSelfie" | "hasSavedSelfie"> & {
-  hasVerificationSelfie: boolean;
-};
-
-export function profilePreview({
-  verificationSelfie,
-  hasSavedSelfie,
-  ...details
-}: OnboardingDraft): ProfilePreview {
-  return {
-    ...details,
-    hasVerificationSelfie: Boolean(verificationSelfie) || hasSavedSelfie,
+    verificationSelfie: verificationSelfie ? savedPhoto(verificationSelfie) : null,
   };
 }
 
@@ -175,8 +158,8 @@ export function validateStep(step: ProfileStep, draft: OnboardingDraft): StepErr
   }
   if (step === "photo" && !draft.profilePicture)
     errors.profilePicture = "Add a main profile photo.";
-  if (step === "verification" && !draft.verificationSelfie && !draft.hasSavedSelfie) {
-    errors.verificationSelfie = "Take a selfie with your camera to continue.";
+  if (step === "verification" && !draft.verificationSelfie) {
+    errors.verificationSelfie = "Take a selfie with your camera to submit.";
   }
   return errors;
 }

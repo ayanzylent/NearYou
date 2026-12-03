@@ -41,6 +41,7 @@ export function createOnboardingSchemas({
     ),
     profilePicture: Type.Optional(objectId),
     media: Type.Optional(gallery),
+    verificationSelfie: Type.Optional(objectId),
     hasVerificationSelfie: Type.Optional(Type.Boolean()),
     review: Type.Optional(reviewSummary),
   });

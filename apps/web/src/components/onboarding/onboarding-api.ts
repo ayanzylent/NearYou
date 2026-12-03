@@ -37,6 +37,7 @@ export type OnboardingSnapshot =
       details: DatingDetails;
       profilePicture?: string;
       media: string[];
+      verificationSelfie?: string;
       hasVerificationSelfie: boolean;
       review?: Review;
     };

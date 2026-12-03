@@ -11,7 +11,6 @@ const stepTitles = {
   preferences: "Dating preferences",
   photo: "Profile photos",
   verification: "Private verification",
-  review: "Review your profile",
 } as const satisfies Record<ProfileStep, string>;
 
 export const profileSteps = profileStepSlugs.map((slug) => ({

@@ -50,25 +50,54 @@ function draftSelfie({ profile, review }: Draft) {
   }
 }
 
-function nextOnboardingStep({
+function isLockedReview(review: Draft["review"]) {
+  return review?.status === "approved" || review?.status === "pending";
+}
+
+function activeSelfieQuery(ownerId: string, draft: Draft, now: Date) {
+  const { review } = draft;
+  const locked = isLockedReview(review);
+  const selfieId = locked ? review?.verificationSelfieId : draftSelfie(draft);
+  if (!selfieId) return null;
+  return {
+    selfieId,
+    filter: {
+      ...attachedSelfie(ownerId, selfieId),
+      ...(locked ? {} : { deleteAfter: { $gt: now } }),
+    },
+  };
+}
+
+export function ownerImageFilter(ownerId: string, id: string, draft: Draft, now: Date) {
+  const { profile } = draft;
+  if (!profile) return null;
+  if (profile.profilePicture?.equals(id)) {
+    return { _id: id, ...attachedPhoto(ownerId, "profile") };
+  }
+  if (profile.media?.some((item) => item.equals(id))) {
+    return { _id: id, ...attachedPhoto(ownerId, "gallery") };
+  }
+  const selfieQuery = activeSelfieQuery(ownerId, draft, now);
+  return selfieQuery?.selfieId.equals(id) ? selfieQuery.filter : null;
+}
+
+export function nextOnboardingStep({
   reviewStatus,
   hasDetails,
   hasPreferences,
   hasProfilePicture,
-  hasVerificationSelfie,
 }: {
   reviewStatus?: ReviewStatus;
   hasDetails: boolean;
   hasPreferences: boolean;
   hasProfilePicture: boolean;
-  hasVerificationSelfie: boolean;
 }): OnboardingStep {
   if (reviewStatus === "approved") return "approved";
   if (reviewStatus === "pending") return "under-review";
   if (!hasDetails) return "details";
   if (!hasPreferences) return "preferences";
   if (!hasProfilePicture) return "photo";
-  return hasVerificationSelfie ? "review" : "verification";
+  return "verification";
 }
 
 export function getSnapshot(ownerId: string, constants: Constants) {
@@ -92,14 +121,10 @@ export async function readSnapshot(ownerId: string, session: ClientSession, cons
   if (review?.status === "approved" && (!adult || status !== "approved")) {
     return { status, nextStep: "restricted" as const };
   }
-  const locked = review?.status === "approved" || review?.status === "pending";
-  const selfieId = locked ? review.verificationSelfieId : draftSelfie(draft);
+  const locked = isLockedReview(review);
+  const selfieQuery = activeSelfieQuery(ownerId, draft, now);
   const hasVerificationSelfie = Boolean(
-    selfieId &&
-      (await MediaAsset.exists({
-        ...attachedSelfie(ownerId, selfieId),
-        ...(locked ? {} : { deleteAfter: { $gt: now } }),
-      }).session(session)),
+    selfieQuery && (await MediaAsset.exists(selfieQuery.filter).session(session)),
   );
   const profilePicture = profile?.profilePicture;
   const hasProfilePicture = Boolean(
@@ -119,7 +144,6 @@ export async function readSnapshot(ownerId: string, session: ClientSession, cons
       hasDetails: adult && Boolean(profile?.gender),
       hasPreferences: validPreferences,
       hasProfilePicture,
-      hasVerificationSelfie,
     }),
     revision: profile?.revision ?? 0,
     details: {
@@ -133,6 +157,7 @@ export async function readSnapshot(ownerId: string, session: ClientSession, cons
     },
     profilePicture: hasProfilePicture ? profilePicture?.toHexString() : undefined,
     media: profile?.media?.map((id) => id.toHexString()) ?? [],
+    verificationSelfie: hasVerificationSelfie ? selfieQuery?.selfieId.toHexString() : undefined,
     hasVerificationSelfie,
     review: review ? presentReview(review) : undefined,
   };
@@ -301,21 +326,10 @@ export async function updateGallery(
 }
 
 export async function getOwnerImage(ownerId: string, id: string) {
-  const profile = await Profile.findOne(
-    { _id: ownerId, $or: [{ profilePicture: id }, { media: id }] },
-    { profilePicture: 1, media: 1 },
-  ).lean();
-  if (!profile) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  const kind = profile.profilePicture?.equals(id)
-    ? "profile"
-    : profile.media?.some((item) => item.equals(id))
-      ? "gallery"
-      : undefined;
-  if (!kind) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  const asset = await MediaAsset.findOne({
-    _id: id,
-    ...attachedPhoto(ownerId, kind),
-  }).lean();
+  const draft = await loadDraft(ownerId);
+  const filter = ownerImageFilter(ownerId, id, draft, clock.now());
+  if (!filter) throw new ApiError(404, "IMAGE_NOT_FOUND");
+  const asset = await MediaAsset.findOne(filter).lean();
   if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
   return asset;
 }

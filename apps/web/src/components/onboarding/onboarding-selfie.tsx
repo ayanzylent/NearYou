@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useOnboardingDraft } from "./onboarding-draft";
 import { FieldError } from "./onboarding-fields";
-import { PhotoPreview } from "./onboarding-media";
+import { ProfilePhoto } from "./onboarding-media";
 
 const cameraButtonClasses = "h-auto min-h-11 w-full py-2 whitespace-normal";
 
@@ -58,10 +58,11 @@ export function SelfieFields({
 }) {
   const { draft, update } = useOnboardingDraft();
   const selfie = draft.verificationSelfie;
-  const hasSelfie = Boolean(selfie) || draft.hasSavedSelfie;
+  const hasSelfie = Boolean(selfie);
   const [mode, setMode] = useState<"idle" | "opening" | "live" | "capturing">("idle");
   const [ready, setReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [failedPreviewId, setFailedPreviewId] = useState<string>();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -153,7 +154,10 @@ export function SelfieFields({
       if (operation.signal.aborted) return;
       if (blob?.type !== "image/jpeg") throw new Error("JPEG capture unavailable");
       update({
-        verificationSelfie: new File([blob], "selfie.jpg", { type: "image/jpeg" }),
+        verificationSelfie: {
+          id: "selfie",
+          file: new File([blob], "selfie.jpg", { type: "image/jpeg" }),
+        },
       });
     } catch {
       if (!operation.signal.aborted) {
@@ -166,6 +170,7 @@ export function SelfieFields({
 
   const message = cameraError || error;
   const showViewfinder = mode !== "idle" || hasSelfie;
+  const previewUnavailable = Boolean(selfie && !selfie.file && failedPreviewId === selfie.savedId);
   const errorAttributes = {
     "aria-invalid": Boolean(message),
     "aria-describedby": message ? "selfie-camera-error" : undefined,
@@ -250,17 +255,21 @@ export function SelfieFields({
                 Open camera
               </Button>
             </>
-          ) : mode !== "live" ? (
-            selfie ? (
-              <PhotoPreview file={selfie} alt="Your private verification selfie" />
-            ) : mode === "opening" || mode === "capturing" ? (
+          ) : mode === "opening" || mode === "capturing" ? (
+            <div className="grid size-full place-content-center p-6 text-center text-sm text-muted-foreground">
+              {mode === "opening" ? "Opening camera…" : "Capturing…"}
+            </div>
+          ) : mode !== "live" && selfie ? (
+            previewUnavailable ? (
               <div className="grid size-full place-content-center p-6 text-center text-sm text-muted-foreground">
-                {mode === "opening" ? "Opening camera…" : "Capturing…"}
+                Your private selfie is saved, but its preview couldn’t be loaded.
               </div>
             ) : (
-              <div className="grid size-full place-content-center p-6 text-center text-muted-foreground">
-                Your private selfie is saved.
-              </div>
+              <ProfilePhoto
+                photo={selfie}
+                alt="Your private verification selfie"
+                onError={() => setFailedPreviewId(selfie.savedId)}
+              />
             )
           ) : null}
         </div>

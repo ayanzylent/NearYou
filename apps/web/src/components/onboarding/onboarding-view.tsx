@@ -17,19 +17,10 @@ import {
   submitOnboarding,
 } from "./onboarding-api";
 import { type ProfileStep, profileSteps } from "./onboarding-config";
-import {
-  draftFromSnapshot,
-  type OnboardingDraft,
-  type ProfilePreview,
-  profilePreview,
-  savedPhoto,
-  useOnboardingDraft,
-  validateStep,
-} from "./onboarding-draft";
+import { savedPhoto, useOnboardingDraft, validateStep } from "./onboarding-draft";
 import { DetailsFields, PreferenceFields, RequiredMark } from "./onboarding-fields";
 import { maxImageMiB } from "./onboarding-image";
 import { PhotoFields } from "./onboarding-media";
-import { ProfileReview, SubmissionPreview } from "./onboarding-review";
 import { SelfieFields } from "./onboarding-selfie";
 import { createPhotoUpload, type PhotoUploadPhase } from "./onboarding-upload";
 
@@ -38,12 +29,7 @@ const descriptions: Record<ProfileStep, string> = {
   preferences: "Tell us who you’d like to meet and what you’re looking for.",
   photo: "Choose a clear photo of yourself, then add a few more if you’d like.",
   verification: "Look straight at the camera in good lighting with one open hand beside your face.",
-  review: "Check your details, preferences, and photos before previewing your submission.",
 };
-
-type OnboardingScreen =
-  | { step: ProfileStep; beforeEdit?: { draft: OnboardingDraft; revision: number } }
-  | { step: "preview"; profile: ProfilePreview };
 
 function initialStep(snapshot: ActiveSnapshot): ProfileStep {
   const { nextStep } = snapshot;
@@ -99,9 +85,7 @@ export function OnboardingView({
   onStatusChange: (snapshot: OnboardingSnapshot) => void;
 }) {
   const { draft, update } = useOnboardingDraft();
-  const [screen, setScreen] = useState<OnboardingScreen>(() => ({
-    step: initialStep(initialSnapshot),
-  }));
+  const [step, setStep] = useState<ProfileStep>(() => initialStep(initialSnapshot));
   const [attempted, setAttempted] = useState(false);
   const [pending, setPending] = useState(false);
   const [uploadPhase, setUploadPhase] = useState<PhotoUploadPhase>();
@@ -129,7 +113,7 @@ export function OnboardingView({
     if (
       attempt &&
       draft.profilePicture?.file !== attempt.file &&
-      draft.verificationSelfie !== attempt.file &&
+      draft.verificationSelfie?.file !== attempt.file &&
       !draft.media.some((photo) => photo.file === attempt.file)
     ) {
       uploadAttempt.current = undefined;
@@ -148,12 +132,12 @@ export function OnboardingView({
     }
   }, []);
 
-  function showScreen(next: OnboardingScreen) {
+  function showStep(next: ProfileStep) {
     focusHeading.current = true;
     setAttempted(false);
     setError(undefined);
     setSelfieCameraActive(false);
-    setScreen(next);
+    setStep(next);
   }
 
   async function acceptMutation(response: Promise<OnboardingSnapshot>) {
@@ -266,9 +250,9 @@ export function OnboardingView({
       } else if (problem instanceof ApiError && problem.code === "ACCOUNT_RESTRICTED") {
         window.location.reload();
       } else if (problem instanceof ApiError && problem.code === "VERIFICATION_SELFIE_REQUIRED") {
-        update({ hasSavedSelfie: false, verificationSelfie: null });
-        showScreen({ step: "verification" });
-        setError({ message: "Your saved selfie expired. Take a new selfie to continue." });
+        update({ verificationSelfie: null });
+        showStep("verification");
+        setError({ message: "Your saved selfie expired. Take a new selfie to submit." });
       } else if (
         !(problem instanceof ApiError) ||
         (problem.status >= 500 &&
@@ -297,45 +281,29 @@ export function OnboardingView({
     </div>
   );
 
-  if (screen.step === "preview") {
-    return (
-      <section key="preview" ref={focusStep} className="pt-8" aria-label="Account setup">
-        {errorMessage}
-        <SubmissionPreview
-          profile={screen.profile}
-          onBack={() => showScreen({ step: "review" })}
-          onSubmit={() =>
-            void runSave(async () => {
-              const previous = saved.current;
-              const review = await submitOnboarding(previous.revision);
-              if (review.status === "changes_requested") {
-                const latest = await loadOnboarding();
-                if (
-                  latest.nextStep === "restricted" ||
-                  latest.nextStep === "under-review" ||
-                  latest.nextStep === "approved"
-                ) {
-                  onStatusChange(latest);
-                } else {
-                  throw new ApiError(412, "STALE_REVISION");
-                }
-                return;
-              }
-              onStatusChange({
-                ...previous,
-                review,
-                nextStep: review.status === "approved" ? "approved" : "under-review",
-              });
-            })
-          }
-          pending={pending}
-          disabled={error?.reload}
-        />
-      </section>
-    );
+  async function submitProfile() {
+    const previous = saved.current;
+    const review = await submitOnboarding(previous.revision);
+    if (review.status === "changes_requested") {
+      const latest = await loadOnboarding();
+      if (
+        latest.nextStep === "restricted" ||
+        latest.nextStep === "under-review" ||
+        latest.nextStep === "approved"
+      ) {
+        onStatusChange(latest);
+      } else {
+        throw new ApiError(412, "STALE_REVISION");
+      }
+      return;
+    }
+    onStatusChange({
+      ...previous,
+      review,
+      nextStep: review.status === "approved" ? "approved" : "under-review",
+    });
   }
 
-  const { step, beforeEdit } = screen;
   const stepIndex = profileSteps.findIndex(({ slug }) => slug === step);
   const errors = attempted ? validateStep(step, draft) : {};
 
@@ -347,10 +315,6 @@ export function OnboardingView({
       requestAnimationFrame(() =>
         form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
       );
-      return;
-    }
-    if (step === "review") {
-      showScreen({ step: "preview", profile: profilePreview(draft) });
       return;
     }
 
@@ -376,18 +340,23 @@ export function OnboardingView({
         await acceptMutation(saveOnboardingDetails(saved.current.revision, details));
       } else if (step === "photo") {
         await savePhotos();
-      } else if (draft.verificationSelfie) {
-        await uploadPhoto("selfie", draft.verificationSelfie);
-        update({ verificationSelfie: null, hasSavedSelfie: true });
+      } else {
+        if (draft.verificationSelfie?.file) {
+          const next = await uploadPhoto("selfie", draft.verificationSelfie.file);
+          if (!next.verificationSelfie) throw new ApiError(412, "STALE_REVISION");
+          update({ verificationSelfie: savedPhoto(next.verificationSelfie) });
+        }
+        await submitProfile();
+        return;
       }
-      showScreen({ step: beforeEdit ? "review" : profileSteps[stepIndex + 1].slug });
+      showStep(profileSteps[stepIndex + 1].slug);
     });
   }
 
-  const previous = beforeEdit ? "review" : profileSteps[stepIndex - 1]?.slug;
-  const editWasSaved = beforeEdit && beforeEdit.revision !== saved.current.revision;
-  const hasSelfie = Boolean(draft.verificationSelfie) || draft.hasSavedSelfie;
-  const showSubmit = step !== "verification" || (hasSelfie && !selfieCameraActive);
+  const previous = profileSteps[stepIndex - 1]?.slug;
+  const isFinalStep = step === "verification";
+  const hasSelfie = Boolean(draft.verificationSelfie);
+  const showSubmit = !isFinalStep || (hasSelfie && !selfieCameraActive);
   const backClasses = "h-auto min-h-11 min-w-0 shrink py-2 text-left whitespace-normal";
   const changeReason =
     initialSnapshot.review?.status === "changes_requested"
@@ -408,14 +377,10 @@ export function OnboardingView({
               variant="ghost"
               className={backClasses}
               disabled={pending || error?.reload}
-              onClick={() => {
-                if (beforeEdit)
-                  update(editWasSaved ? draftFromSnapshot(saved.current) : beforeEdit.draft);
-                showScreen({ step: previous });
-              }}
+              onClick={() => showStep(previous)}
             >
               <ChevronLeft strokeWidth={1.8} aria-hidden="true" />
-              {editWasSaved ? "Back to review" : beforeEdit ? "Cancel edit" : "Back"}
+              Back
             </Button>
           ) : (
             <div inert={pending}>
@@ -450,7 +415,7 @@ export function OnboardingView({
             className="mb-2.5 text-[1.75rem] leading-[1.2] font-semibold tracking-[-0.055em] text-balance wrap-anywhere focus:outline-none min-[1024px]:text-[2rem]"
           >
             {profileSteps[stepIndex].title}
-            {step === "verification" && <RequiredMark />}
+            {isFinalStep && <RequiredMark />}
           </h1>
           <p className="leading-relaxed text-pretty text-muted-foreground">{descriptions[step]}</p>
         </div>
@@ -474,14 +439,6 @@ export function OnboardingView({
               onCameraActiveChange={setSelfieCameraActive}
             />
           )}
-          {step === "review" && (
-            <ProfileReview
-              profile={profilePreview(draft)}
-              onEdit={(step) =>
-                showScreen({ step, beforeEdit: { draft, revision: saved.current.revision } })
-              }
-            />
-          )}
         </div>
         {(showSubmit || error || uploadPhase) && (
           <footer className="mt-auto pt-6 pb-[max(22px,env(safe-area-inset-bottom))]">
@@ -500,12 +457,12 @@ export function OnboardingView({
                 className="h-auto min-h-11 w-full justify-between py-2 text-left whitespace-normal"
               >
                 {pending
-                  ? "Saving…"
-                  : step === "review"
-                    ? "Preview submission"
-                    : beforeEdit
-                      ? "Save and return to review"
-                      : "Continue"}
+                  ? isFinalStep
+                    ? "Submitting…"
+                    : "Saving…"
+                  : isFinalStep
+                    ? "Submit"
+                    : "Continue"}
                 <ArrowRight aria-hidden="true" />
               </Button>
             )}
