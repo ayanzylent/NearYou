@@ -1,7 +1,7 @@
 import { type ChatConnectionState, type ChatInviteState, displayTimeZone } from "@dating/constants";
 import { ApiError, memberApi } from "@/lib/member-api";
 
-const prefix = "user/chat/";
+const prefix = "chat/";
 
 export type Peer = { id: string; name: string; photoUrl?: string };
 export type Conversation = {
@@ -40,8 +40,8 @@ export type InvitationResult = Pick<Invitation, "id" | "status" | "conversationI
 
 export const membershipChanged = "dating:membership-changed";
 
-export function chatApi<T>(path: string, options?: RequestInit): Promise<T> {
-  return memberApi<T>(`${prefix}${path}`, options).catch((error: unknown) => {
+export function approvedMemberApi<T>(path: string, options?: RequestInit): Promise<T> {
+  return memberApi<T>(path, options).catch((error: unknown) => {
     if (
       error instanceof ApiError &&
       (error.status === 401 ||
@@ -51,6 +51,10 @@ export function chatApi<T>(path: string, options?: RequestInit): Promise<T> {
     }
     throw error;
   });
+}
+
+export function chatApi<T>(path: string, options?: RequestInit): Promise<T> {
+  return approvedMemberApi<T>(`${prefix}${path}`, options);
 }
 
 export function requestError(error: unknown, fallback: string) {

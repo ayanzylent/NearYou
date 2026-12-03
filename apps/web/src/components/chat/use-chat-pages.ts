@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { chatApi, type Page } from "./chat-api";
+import { approvedMemberApi, type Page } from "./chat-api";
 import { useMemberSession } from "./member-session";
 
 export function useChatPages<T>(path: string) {
@@ -25,7 +25,7 @@ export function useChatPages<T>(path: string) {
           const url = nextCursor
             ? `${path}${separator}cursor=${encodeURIComponent(nextCursor)}`
             : path;
-          const next = await chatApi<Page<T>>(url, { signal: controller.signal });
+          const next = await approvedMemberApi<Page<T>>(url, { signal: controller.signal });
           items.push(...next.items);
           nextCursor = next.nextCursor;
           if (!nextCursor) break;

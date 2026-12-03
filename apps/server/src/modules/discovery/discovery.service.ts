@@ -1,4 +1,4 @@
-import mongoose, { type ClientSession, Types } from "mongoose";
+import mongoose from "mongoose";
 import { ChatConversation, ChatInvite, chatPairKey } from "../../db/models/chat.model.js";
 import { MediaAsset } from "../../db/models/media-asset.model.js";
 import { Profile } from "../../db/models/profile.model.js";
@@ -6,9 +6,11 @@ import { Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import {
-  approvedMember,
-  type ChatMember,
   calendarDate,
+  type ChatMember,
+  discoverPhotoUrl,
+  loadChatMember,
+  matchesDiscoverPreferences,
   memberAge,
 } from "../../lib/member-eligibility.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
@@ -18,64 +20,12 @@ type Relation = "available" | "incoming" | "outgoing" | "active";
 type DiscoverCandidate = {
   _id: string;
   bio?: string;
-  profilePicture?: Types.ObjectId;
+  profilePicture?: mongoose.Types.ObjectId;
   name: string;
   dateOfBirth: string;
-  conversation?: { _id: Types.ObjectId; state: string; pendingInviteId?: Types.ObjectId };
-  invitation?: { _id: Types.ObjectId; senderId: string };
+  conversation?: { _id: mongoose.Types.ObjectId; state: string; pendingInviteId?: mongoose.Types.ObjectId };
+  invitation?: { _id: mongoose.Types.ObjectId; senderId: string };
 };
-
-export async function loadChatMember(
-  id: string,
-  profile: Constants["profile"],
-  session?: ClientSession,
-) {
-  if (!Types.ObjectId.isValid(id)) return null;
-  const user = await Users.findOne(
-    { _id: new Types.ObjectId(id) },
-    { session, projection: { _id: 1, name: 1, role: 1, status: 1, dateOfBirth: 1 } },
-  );
-  return user ? approvedMember(user, clock.now(), profile, session) : null;
-}
-
-export async function requireChatPeer(
-  id: string,
-  profile: Constants["profile"],
-  session?: ClientSession,
-) {
-  const member = await loadChatMember(id, profile, session);
-  if (!member) throw new ApiError(404, "MEMBER_UNAVAILABLE");
-  return member;
-}
-
-export async function loadChatMemberSummary(
-  id: string,
-  profile: Constants["profile"],
-  session?: ClientSession,
-): Promise<{ id: string; name: string; age?: number; photoUrl?: string }> {
-  const user = await Users.findOne({ _id: new Types.ObjectId(id) }, { session });
-  if (!user) return { id, name: "Deleted member" };
-  const member = await approvedMember(user, clock.now(), profile, session);
-  if (!member) return { id, name: "Unavailable member" };
-  return {
-    id,
-    name: member.name,
-    age: member.age,
-    photoUrl: member.profile.profilePicture ? chatPhotoUrl(id) : undefined,
-  };
-}
-
-function chatPhotoUrl(id: string) {
-  return `/api/v1/user/chat/discover/${id}/photo`;
-}
-
-export function matchesDiscoverPreferences(viewer: ChatMember, target: ChatMember) {
-  return (
-    viewer.id !== target.id &&
-    !!target.profile.gender &&
-    !!viewer.profile.preferences?.genders.includes(target.profile.gender)
-  );
-}
 
 export async function listDiscover(
   viewer: ChatMember,
@@ -179,7 +129,7 @@ export async function listDiscover(
         name,
         age: memberAge(dateOfBirth, today),
         bio,
-        photoUrl: profilePicture ? chatPhotoUrl(id) : undefined,
+        photoUrl: profilePicture ? discoverPhotoUrl(id) : undefined,
         relation,
         invitationId: invitation?._id.toHexString(),
         conversationId: relation === "active" ? conversation?._id.toHexString() : undefined,

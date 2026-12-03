@@ -1,5 +1,6 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsync } from "fastify";
+import { addAuthGuards } from "../../middleware/permissions.middleware.js";
 import { idParams, response } from "../../schemas/http.js";
 import {
   grantStaffRole,
@@ -12,7 +13,10 @@ import {
   staffListQuery,
 } from "./staff-management.schema.js";
 
+const tags = ["Admin Staff"];
+
 export const staffManagementRoutes: FastifyPluginAsync = async (app) => {
+  addAuthGuards(app, ["admin"], ["active"]);
   const router = app.withTypeProvider<TypeBoxTypeProvider>();
   const { account, staff } = app.constants;
   const addStaffBody = createAddStaffBody(staff.maxEmailLength);
@@ -22,7 +26,7 @@ export const staffManagementRoutes: FastifyPluginAsync = async (app) => {
     "/",
     {
       prefixTrailingSlash: "no-slash",
-      schema: { querystring: staffListQuery, response: response(staffListResponse) },
+      schema: { tags, querystring: staffListQuery, response: response(staffListResponse) },
     },
     listStaffAccounts,
   );
@@ -30,13 +34,13 @@ export const staffManagementRoutes: FastifyPluginAsync = async (app) => {
     "/",
     {
       prefixTrailingSlash: "no-slash",
-      schema: { body: addStaffBody, response: response(staffAccount) },
+      schema: { tags, body: addStaffBody, response: response(staffAccount) },
     },
     grantStaffRole,
   );
   router.delete(
     "/:id",
-    { schema: { params: idParams, response: response(idParams) } },
+    { schema: { tags, params: idParams, response: response(idParams) } },
     revokeStaffRole,
   );
 };

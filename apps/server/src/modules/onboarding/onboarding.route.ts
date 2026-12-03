@@ -1,14 +1,15 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsync } from "fastify";
-import { authorizeRoles, requireAccountStatus } from "../../middleware/permissions.middleware.js";
-import { response, revisionHeaders, revisionWriteDocs } from "../../schemas/http.js";
+import { addAuthGuards, authorizeRoles } from "../../middleware/permissions.middleware.js";
+import { imageResponse, response, revisionHeaders, revisionWriteDocs } from "../../schemas/http.js";
 import {
   getOnboardingSnapshot,
+  readOwnerImage,
   saveOnboardingDetails,
   submitOnboardingProfile,
   updateOnboardingGallery,
 } from "./onboarding.controller.js";
-import { createOnboardingSchemas } from "./onboarding.schema.js";
+import { createOnboardingSchemas, ownerImageParams } from "./onboarding.schema.js";
 
 const tags = ["Onboarding"];
 
@@ -30,12 +31,13 @@ export const onboardingRoutes: FastifyPluginAsync = async (app) => {
     );
   });
   await app.register(async (activeMember) => {
-    activeMember.addHook(
-      "onRequest",
-      requireAccountStatus(...activeMember.constants.account.unrestrictedMemberStates),
-    );
-    activeMember.addHook("onRequest", authorizeRoles("member"));
+    addAuthGuards(activeMember, ["member"], activeMember.constants.account.unrestrictedMemberStates);
     const drafts = activeMember.withTypeProvider<TypeBoxTypeProvider>();
+    drafts.get(
+      "/media/:media",
+      { schema: { tags, params: ownerImageParams, response: imageResponse } },
+      readOwnerImage,
+    );
     drafts.put(
       "/details",
       {

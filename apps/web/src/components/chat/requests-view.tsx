@@ -22,7 +22,7 @@ export type Direction = "incoming" | "outgoing";
 type Decision = "accept" | "decline" | "cancel";
 
 export function RequestsView({ direction }: { direction: Direction }) {
-  const page = useChatPages<Invitation>(`invitations?direction=${direction}`);
+  const page = useChatPages<Invitation>(`chat/invitations?direction=${direction}`);
   const { refresh } = useMemberSession();
   const router = useRouter();
   const [pending, setPending] = useState<string>();

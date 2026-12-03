@@ -1,20 +1,19 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ApiError } from "../../lib/http.js";
-import { authorizeRoles, requireAccountStatus } from "../../middleware/permissions.middleware.js";
-import { imageResponse, response, revisionHeaders, revisionWriteDocs } from "../../schemas/http.js";
+import { addAuthGuards } from "../../middleware/permissions.middleware.js";
+import { response, revisionHeaders, revisionWriteDocs } from "../../schemas/http.js";
 import { createOnboardingSchemas } from "../onboarding/onboarding.schema.js";
-import { completeUpload, readOwnerImage, reserveUpload } from "./media.controller.js";
+import { completeUpload, reserveUpload } from "./media.controller.js";
 import {
   completeUploadBody,
   createReserveUploadBody,
   createUploadAttachment,
-  ownerImageParams,
   uploadIdParams,
   uploadReservation,
 } from "./media.schema.js";
 
-const tags = ["Onboarding"];
+const tags = ["Media"];
 
 async function requireJson(request: FastifyRequest) {
   if (
@@ -27,8 +26,7 @@ async function requireJson(request: FastifyRequest) {
 export const mediaRoutes: FastifyPluginAsync = async (app) => {
   const { maxUploadMetadataBytes } = app.constants.media;
   const { onboardingSnapshot } = createOnboardingSchemas(app.constants);
-  app.addHook("onRequest", requireAccountStatus(...app.constants.account.unrestrictedMemberStates));
-  app.addHook("onRequest", authorizeRoles("member"));
+  addAuthGuards(app, ["member"], app.constants.account.unrestrictedMemberStates);
   const media = app.withTypeProvider<TypeBoxTypeProvider>();
 
   media.post(
@@ -62,11 +60,5 @@ export const mediaRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     completeUpload,
-  );
-
-  media.get(
-    "/:media",
-    { schema: { tags, params: ownerImageParams, response: imageResponse } },
-    readOwnerImage,
   );
 };

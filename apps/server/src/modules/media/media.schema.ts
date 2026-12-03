@@ -2,7 +2,6 @@ import { type Static, type TSchema, Type } from "@fastify/type-provider-typebox"
 import type { Constants } from "../../plugins/constants.plugin.js";
 import { isoDate, objectId } from "../../schemas/http.js";
 
-export const ownerImageParams = Type.Object({ media: objectId });
 export const uploadIdParams = Type.Object({ uploadId: objectId });
 export function createReserveUploadBody(media: Constants["media"]) {
   return Type.Object(

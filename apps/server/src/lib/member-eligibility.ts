@@ -1,7 +1,8 @@
-import type { ClientSession } from "mongoose";
+import { type ClientSession, Types } from "mongoose";
 import { type IProfile, Profile } from "../db/models/profile.model.js";
-import type { AuthenticatedUser } from "../db/models/user.model.js";
+import { type AuthenticatedUser, Users } from "../db/models/user.model.js";
 import type { Constants } from "../plugins/constants.plugin.js";
+import { clock } from "./clock.js";
 import { ApiError } from "./http.js";
 
 export interface ChatMember {
@@ -81,4 +82,56 @@ export async function approvedMember(
   const id = user._id.toHexString();
   const profile = await Profile.findById(id, null, { session }).lean();
   return profile ? { id, name: user.name, age, profile } : null;
+}
+
+export function discoverPhotoUrl(id: string) {
+  return `/api/v1/discover/${id}/photo`;
+}
+
+export async function loadChatMember(
+  id: string,
+  profile: Constants["profile"],
+  session?: ClientSession,
+) {
+  if (!Types.ObjectId.isValid(id)) return null;
+  const user = await Users.findOne(
+    { _id: new Types.ObjectId(id) },
+    { session, projection: { _id: 1, name: 1, role: 1, status: 1, dateOfBirth: 1 } },
+  );
+  return user ? approvedMember(user, clock.now(), profile, session) : null;
+}
+
+export async function requireChatPeer(
+  id: string,
+  profile: Constants["profile"],
+  session?: ClientSession,
+) {
+  const member = await loadChatMember(id, profile, session);
+  if (!member) throw new ApiError(404, "MEMBER_UNAVAILABLE");
+  return member;
+}
+
+export async function loadChatMemberSummary(
+  id: string,
+  profile: Constants["profile"],
+  session?: ClientSession,
+): Promise<{ id: string; name: string; age?: number; photoUrl?: string }> {
+  const user = await Users.findOne({ _id: new Types.ObjectId(id) }, { session });
+  if (!user) return { id, name: "Deleted member" };
+  const member = await approvedMember(user, clock.now(), profile, session);
+  if (!member) return { id, name: "Unavailable member" };
+  return {
+    id,
+    name: member.name,
+    age: member.age,
+    photoUrl: member.profile.profilePicture ? discoverPhotoUrl(id) : undefined,
+  };
+}
+
+export function matchesDiscoverPreferences(viewer: ChatMember, target: ChatMember) {
+  return (
+    viewer.id !== target.id &&
+    !!target.profile.gender &&
+    !!viewer.profile.preferences?.genders.includes(target.profile.gender)
+  );
 }

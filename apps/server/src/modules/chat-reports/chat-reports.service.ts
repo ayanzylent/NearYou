@@ -5,7 +5,7 @@ import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
-import { loadChatMember, matchesDiscoverPreferences } from "../discovery/discovery.service.js";
+import { loadChatMember, matchesDiscoverPreferences } from "../../lib/member-eligibility.js";
 import type { ReportInput } from "./chat-reports.schema.js";
 
 type Report = IChatReport & { _id: Types.ObjectId };

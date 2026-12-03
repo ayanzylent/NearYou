@@ -1,10 +1,16 @@
 import type { Static } from "@fastify/type-provider-typebox";
-import type { FastifyRequest } from "fastify";
-import { expectedRevision, ok } from "../../lib/http.js";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { expectedRevision, ok, sendPrivateImage } from "../../lib/http.js";
 import { authenticatedUserId } from "../../middleware/auth.middleware.js";
 import type { revisionHeaders } from "../../schemas/http.js";
-import type { DetailsInput, GalleryInput } from "./onboarding.schema.js";
-import { getSnapshot, saveDetails, submitProfile, updateGallery } from "./onboarding.service.js";
+import type { DetailsInput, GalleryInput, ownerImageParams } from "./onboarding.schema.js";
+import {
+  getOwnerImage,
+  getSnapshot,
+  saveDetails,
+  submitProfile,
+  updateGallery,
+} from "./onboarding.service.js";
 
 type RevisionHeaders = Static<typeof revisionHeaders>;
 
@@ -35,4 +41,13 @@ export async function submitOnboardingProfile(
   const ownerId = authenticatedUserId(request);
   const revision = expectedRevision(request.headers["if-match"]);
   return ok(await submitProfile(ownerId, revision, request.server.constants));
+}
+
+export async function readOwnerImage(
+  request: FastifyRequest<{ Params: Static<typeof ownerImageParams> }>,
+  reply: FastifyReply,
+) {
+  const ownerId = authenticatedUserId(request);
+  const asset = await getOwnerImage(ownerId, request.params.media);
+  return sendPrivateImage(reply, request.server.mediaStore, asset);
 }

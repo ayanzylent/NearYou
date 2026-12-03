@@ -43,7 +43,15 @@ export async function buildApp(): Promise<FastifyInstance> {
           info: { title: "Dating API", version: "1.0.0" },
           tags: [
             { name: "Health", description: "Liveness and database readiness" },
+            { name: "Media", description: "Direct object-storage media uploads" },
             { name: "Onboarding", description: "Member profile setup and submission" },
+            { name: "Discovery", description: "Discoverable member feed and photos" },
+            { name: "Chat", description: "Member invitations, conversations, and messages" },
+            { name: "Reports", description: "Member abuse and message reporting" },
+            { name: "Admin Reviews", description: "Staff profile verification queue" },
+            { name: "Admin Chat Reports", description: "Staff moderation report queue" },
+            { name: "Admin Staff", description: "Admin staff role management" },
+            { name: "Admin Moderation", description: "Admin account status controls" },
           ],
         },
       });

@@ -29,7 +29,7 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: The counter explicitly retries the request.
   useEffect(() => {
     const controller = new AbortController();
-    void memberApi<{ userId: string }>("user/chat/access", { signal: controller.signal })
+    void memberApi<{ userId: string }>("chat/access", { signal: controller.signal })
       .then(() => {
         if (!controller.signal.aborted) setStatus("ready");
       })
@@ -48,7 +48,7 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
     let reconnect: number | undefined;
     let refreshTimer: number | undefined;
     let stopped = false;
-    const address = new URL("/api/v1/user/chat/events", window.location.href);
+    const address = new URL("/api/v1/chat/events", window.location.href);
     address.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
     function refreshVisible() {

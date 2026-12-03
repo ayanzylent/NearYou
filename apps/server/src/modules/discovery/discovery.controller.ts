@@ -1,10 +1,11 @@
 import type { Static } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { ok, sendPrivateImage } from "../../lib/http.js";
+import { requireChatPeer } from "../../lib/member-eligibility.js";
 import { authenticatedUserId } from "../../middleware/auth.middleware.js";
 import type { idParams } from "../../schemas/http.js";
 import type { discoveryQuery } from "./discovery.schema.js";
-import { getDiscoverPhoto, listDiscover, requireChatPeer } from "./discovery.service.js";
+import { getDiscoverPhoto, listDiscover } from "./discovery.service.js";
 
 export async function listDiscoverableMembers(
   request: FastifyRequest<{ Querystring: Static<typeof discoveryQuery> }>,

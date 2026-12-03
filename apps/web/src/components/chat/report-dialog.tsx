@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { jsonMutation } from "@/lib/member-api";
-import { chatApi, requestError } from "./chat-api";
+import { approvedMemberApi, requestError } from "./chat-api";
 
 export function ReportDialog({
   targetUserId,
@@ -39,7 +39,7 @@ export function ReportDialog({
     setBusy(true);
     setError("");
     try {
-      await chatApi(
+      await approvedMemberApi(
         "reports",
         jsonMutation("POST", { targetUserId, conversationId, messageId, reason: text }),
       );

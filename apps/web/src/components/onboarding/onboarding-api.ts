@@ -74,7 +74,14 @@ type DetailsInput = Omit<DatingDetails, "relationshipIntention"> & {
   relationshipIntention?: Intention | null;
 };
 
-export const onboardingPath = "user/onboarding";
+export const onboardingPath = "onboarding";
+const mediaPath = "media";
+
+function revisionRequest(revision: number, options: RequestInit): RequestInit {
+  const headers = new Headers(options.headers);
+  headers.set("If-Match", `"${revision}"`);
+  return { ...options, headers };
+}
 
 export function loadOnboarding() {
   return memberApi<OnboardingSnapshot>(onboardingPath);
@@ -93,25 +100,24 @@ export function reservePhotoUpload(
   request: PhotoUploadRequest,
   signal: AbortSignal,
 ) {
-  return onboardingMutation<PhotoUploadReservation>("media/uploads", revision, {
-    ...jsonMutation("POST", request),
-    signal,
-  });
+  return memberApi<PhotoUploadReservation>(
+    `${mediaPath}/uploads`,
+    revisionRequest(revision, { ...jsonMutation("POST", request), signal }),
+  );
 }
 
 export function completePhotoUpload(revision: number, uploadId: string, signal: AbortSignal) {
-  return onboardingMutation<PhotoUploadCompletion>(
-    `media/uploads/${encodeURIComponent(uploadId)}/complete`,
-    revision,
-    { ...jsonMutation("POST", {}), signal },
+  return memberApi<PhotoUploadCompletion>(
+    `${mediaPath}/uploads/${encodeURIComponent(uploadId)}/complete`,
+    revisionRequest(revision, { ...jsonMutation("POST", {}), signal }),
   );
 }
 
 export function submitOnboarding(revision: number) {
-  return memberApi<Review>(`${onboardingPath}/submit`, {
-    method: "POST",
-    headers: { "If-Match": `"${revision}"` },
-  });
+  return memberApi<Review>(
+    `${onboardingPath}/submit`,
+    revisionRequest(revision, { method: "POST" }),
+  );
 }
 
 export function onboardingImage(id: string) {
@@ -123,7 +129,5 @@ function onboardingMutation<T = OnboardingSnapshot>(
   revision: number,
   options: RequestInit,
 ) {
-  const headers = new Headers(options.headers);
-  headers.set("If-Match", `"${revision}"`);
-  return memberApi<T>(`${onboardingPath}/${path}`, { ...options, headers });
+  return memberApi<T>(`${onboardingPath}/${path}`, revisionRequest(revision, options));
 }

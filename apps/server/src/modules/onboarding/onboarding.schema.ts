@@ -4,6 +4,7 @@ import { objectId } from "../../schemas/http.js";
 import { createDatingDetails, createReviewSummary } from "../../schemas/profile.js";
 
 const birthDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+export const ownerImageParams = Type.Object({ media: objectId });
 export function createOnboardingSchemas({
   account,
   onboarding,

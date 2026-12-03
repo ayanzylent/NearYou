@@ -1,15 +1,23 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import type { FastifyInstance } from "fastify";
+import type { FastifyPluginAsync } from "fastify";
+import { addAuthGuards } from "../../middleware/permissions.middleware.js";
 import { idParams, imageResponse } from "../../schemas/http.js";
 import { listDiscoverableMembers, sendDiscoverableMemberPhoto } from "./discovery.controller.js";
 import { discoveryQuery } from "./discovery.schema.js";
 
-export function discoveryRoutes(app: FastifyInstance) {
+const tags = ["Discovery"];
+
+export const discoveryRoutes: FastifyPluginAsync = async (app) => {
+  addAuthGuards(app, ["member"], ["approved"]);
   const router = app.withTypeProvider<TypeBoxTypeProvider>();
-  router.get("/discover", { schema: { querystring: discoveryQuery } }, listDiscoverableMembers);
   router.get(
-    "/discover/:id/photo",
-    { schema: { params: idParams, response: imageResponse } },
+    "/",
+    { prefixTrailingSlash: "no-slash", schema: { tags, querystring: discoveryQuery } },
+    listDiscoverableMembers,
+  );
+  router.get(
+    "/:id/photo",
+    { schema: { tags, params: idParams, response: imageResponse } },
     sendDiscoverableMemberPhoto,
   );
-}
+};

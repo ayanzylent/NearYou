@@ -3,10 +3,9 @@ import type { FastifyInstance } from "fastify";
 import mongoose from "mongoose";
 import { ApiError } from "../lib/http.js";
 import { authenticate } from "../middleware/auth.middleware.js";
-import { authorizeRoles, requireAccountStatus } from "../middleware/permissions.middleware.js";
 import { accountModerationRoutes } from "./account-moderation/account-moderation.route.js";
 import { chatRoutes } from "./chat/chat.route.js";
-import { chatReportRoutes, memberChatReportRoutes } from "./chat-reports/chat-reports.route.js";
+import { chatReportRoutes, memberReportRoutes } from "./chat-reports/chat-reports.route.js";
 import { discoveryRoutes } from "./discovery/discovery.route.js";
 import { mediaRoutes } from "./media/media.route.js";
 import { onboardingRoutes } from "./onboarding/onboarding.route.js";
@@ -59,42 +58,17 @@ export async function registerRoutes(app: FastifyInstance) {
     async (api) => {
       api.decorateRequest("auth", null);
       api.addHook("onRequest", authenticate);
-      await api.register(onboardingRoutes, { prefix: "/user/onboarding" });
-      await api.register(mediaRoutes, { prefix: "/user/onboarding/media" });
 
-      await api.register(
-        async (chat) => {
-          const chatChecks = [authorizeRoles("member"), requireAccountStatus("approved")];
-          for (const check of chatChecks) chat.addHook("onRequest", check);
-          chatRoutes(chat, async (request) => {
-            await authenticate(request);
-            for (const check of chatChecks) await check(request);
-          });
-          discoveryRoutes(chat);
-          memberChatReportRoutes(chat);
-        },
-        { prefix: "/user/chat" },
-      );
+      await api.register(mediaRoutes, { prefix: "/media" });
+      await api.register(onboardingRoutes, { prefix: "/onboarding" });
+      await api.register(discoveryRoutes, { prefix: "/discover" });
+      await api.register(chatRoutes, { prefix: "/chat" });
+      await api.register(memberReportRoutes, { prefix: "/reports" });
 
-      await api.register(
-        async (staff) => {
-          staff.addHook("onRequest", requireAccountStatus("active"));
-          staff.addHook("onRequest", authorizeRoles(...staff.constants.account.staffRoles));
-          await staff.register(profileReviewRoutes, { prefix: "/reviews" });
-          await staff.register(chatReportRoutes, { prefix: "/chat-reports" });
-        },
-        { prefix: "/admin" },
-      );
-
-      await api.register(
-        async (admin) => {
-          admin.addHook("onRequest", requireAccountStatus("active"));
-          admin.addHook("onRequest", authorizeRoles("admin"));
-          await admin.register(staffManagementRoutes, { prefix: "/staff" });
-          accountModerationRoutes(admin);
-        },
-        { prefix: "/admin" },
-      );
+      await api.register(profileReviewRoutes, { prefix: "/admin/reviews" });
+      await api.register(chatReportRoutes, { prefix: "/admin/chat-reports" });
+      await api.register(staffManagementRoutes, { prefix: "/admin/staff" });
+      await api.register(accountModerationRoutes, { prefix: "/admin/users" });
     },
     { prefix: "/api/v1" },
   );

@@ -16,7 +16,7 @@ import {
   loadChatMemberSummary,
   matchesDiscoverPreferences,
   requireChatPeer,
-} from "../discovery/discovery.service.js";
+} from "../../lib/member-eligibility.js";
 
 type Stored<Schema> = Schema & { _id: Types.ObjectId };
 type Conversation = Stored<IChatConversation>;

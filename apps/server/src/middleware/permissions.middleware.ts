@@ -1,4 +1,4 @@
-import type { FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { type ClientSession, Types } from "mongoose";
 import { Users } from "../db/models/user.model.js";
 import { ApiError } from "../lib/http.js";
@@ -18,6 +18,29 @@ export function requireAccountStatus(...statuses: AllowedStatuses) {
   return async (request: FastifyRequest) => {
     if (!request.auth) throw new ApiError(401, "SIGN_IN_REQUIRED");
     if (!statuses.includes(request.auth.status)) throw new ApiError(403, "ACCOUNT_RESTRICTED");
+  };
+}
+
+export function addAuthGuards(
+  app: FastifyInstance,
+  roles: AllowedRoles,
+  statuses: AllowedStatuses,
+) {
+  app.addHook("onRequest", authorizeRoles(...roles));
+  app.addHook("onRequest", requireAccountStatus(...statuses));
+}
+
+export function createAuthRevalidator(
+  authenticate: (request: FastifyRequest) => Promise<void>,
+  roles: AllowedRoles,
+  statuses: AllowedStatuses,
+) {
+  const roleGuard = authorizeRoles(...roles);
+  const statusGuard = requireAccountStatus(...statuses);
+  return async (request: FastifyRequest) => {
+    await authenticate(request);
+    await roleGuard(request);
+    await statusGuard(request);
   };
 }
 

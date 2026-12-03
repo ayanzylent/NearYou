@@ -9,7 +9,7 @@ import { ChatAvatar } from "./chat-avatar";
 import { useChatPages } from "./use-chat-pages";
 
 function Inbox({ active }: { active: string | null }) {
-  const page = useChatPages<Conversation>("conversations");
+  const page = useChatPages<Conversation>("chat/conversations");
   const Heading = active ? "h2" : "h1";
 
   return (

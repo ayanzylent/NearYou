@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { registerAjvFormats, TypeBoxValidatorCompiler } from "@fastify/type-provider-typebox";
+import websocket from "@fastify/websocket";
+import Fastify from "fastify";
+import { registerRoutes } from "../src/modules/index.js";
+import type { SessionUser } from "../src/plugins/auth.plugin.js";
+import { constantsPlugin } from "../src/plugins/constants.plugin.js";
+import { errorHandlerPlugin } from "../src/plugins/error-handler.plugin.js";
+
+const webOrigin = "http://localhost:3000";
+const validObjectId = "507f1f77bcf86cd799439011";
+
+async function createRouteTestApp() {
+  const app = Fastify();
+  registerAjvFormats();
+  app.setValidatorCompiler(TypeBoxValidatorCompiler);
+  await app.register(constantsPlugin);
+  app.decorate("env", { WEB_ORIGIN: webOrigin } as typeof app.env);
+  await app.register(errorHandlerPlugin);
+  await app.register(websocket, {
+    options: { maxPayload: app.constants.chat.socketMaxPayloadBytes, perMessageDeflate: false },
+  });
+  app.decorate("authApi", {
+    async getSession({ headers }: { headers: Headers }) {
+      const claim = headers.get("x-test-auth");
+      if (!claim) return null;
+      const [id, role, status] = claim.split(":") as [
+        string,
+        SessionUser["role"],
+        SessionUser["status"],
+      ];
+      return { user: { id, role, status } };
+    },
+  });
+  await registerRoutes(app);
+  await app.ready();
+  return app;
+}
+
+function headersFor(auth?: string, json = false) {
+  return {
+    origin: webOrigin,
+    ...(auth && { "x-test-auth": auth }),
+    ...(json && { "content-type": "application/json" }),
+  };
+}
+
+test("decoupled module routes resolve at dedicated prefixes and reject legacy nested paths", async () => {
+  const app = await createRouteTestApp();
+
+  const chatAccess = await app.inject({
+    method: "GET",
+    url: "/api/v1/chat/access",
+    headers: headersFor(`${validObjectId}:member:approved`),
+  });
+  assert.equal(chatAccess.statusCode, 200);
+  assert.deepEqual(chatAccess.json(), {
+    success: true,
+    data: { userId: validObjectId },
+    statusCode: 200,
+  });
+
+  const legacyPaths = [
+    ["GET", "/api/v1/user/onboarding"],
+    ["POST", "/api/v1/user/onboarding/media/uploads"],
+    ["GET", `/api/v1/user/onboarding/media/${validObjectId}`],
+    ["GET", "/api/v1/user/chat/access"],
+    ["GET", "/api/v1/user/chat/discover"],
+    ["GET", `/api/v1/user/chat/discover/${validObjectId}/photo`],
+    ["POST", "/api/v1/user/chat/reports"],
+  ] as const;
+
+  for (const [method, url] of legacyPaths) {
+    const response = await app.inject({
+      method,
+      url,
+      headers: headersFor(`${validObjectId}:member:approved`, method === "POST"),
+      ...(method === "POST" && { payload: {} }),
+    });
+    assert.equal(response.statusCode, 404, `${method} ${url} should return 404`);
+  }
+
+  const mountedChecks = [
+    ["POST", "/api/v1/media/uploads", `${validObjectId}:member:active`, {}],
+    [
+      "POST",
+      `/api/v1/media/uploads/${validObjectId}/complete`,
+      `${validObjectId}:member:active`,
+      { bad: true },
+    ],
+    ["GET", `/api/v1/onboarding/media/not-an-id`, `${validObjectId}:member:active`],
+    ["GET", "/api/v1/discover?cursor=!", `${validObjectId}:member:approved`],
+    ["GET", "/api/v1/discover/not-an-id/photo", `${validObjectId}:member:approved`],
+    ["POST", "/api/v1/reports", `${validObjectId}:member:approved`, {}],
+    ["GET", "/api/v1/admin/reviews?cursor=bad", `${validObjectId}:staff:active`],
+    ["GET", "/api/v1/admin/chat-reports?status=bad", `${validObjectId}:staff:active`],
+    ["POST", "/api/v1/admin/staff", `${validObjectId}:admin:active`, {}],
+    ["PATCH", `/api/v1/admin/users/${validObjectId}/status`, `${validObjectId}:admin:active`, {}],
+  ] as const;
+
+  for (const [method, url, auth, payload] of mountedChecks) {
+    const response = await app.inject({
+      method,
+      url,
+      headers: headersFor(auth, payload !== undefined),
+      ...(payload !== undefined && { payload }),
+    });
+    assert.equal(
+      response.statusCode,
+      400,
+      `${method} ${url} should match route and fail schema validation`,
+    );
+  }
+
+  await app.close();
+});
+
+test("encapsulated module guards enforce authentication, roles, and account statuses independently", async () => {
+  const app = await createRouteTestApp();
+
+  const cases = [
+    ["POST", "/api/v1/media/uploads", undefined, 401, "SIGN_IN_REQUIRED"],
+    ["POST", "/api/v1/media/uploads", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    [
+      "POST",
+      "/api/v1/media/uploads",
+      `${validObjectId}:member:suspended`,
+      403,
+      "ACCOUNT_RESTRICTED",
+    ],
+    ["GET", "/api/v1/onboarding", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    [
+      "PUT",
+      "/api/v1/onboarding/details",
+      `${validObjectId}:member:banned`,
+      403,
+      "ACCOUNT_RESTRICTED",
+    ],
+    ["GET", "/api/v1/discover", `${validObjectId}:member:active`, 403, "ACCOUNT_RESTRICTED"],
+    ["GET", "/api/v1/discover", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    ["GET", "/api/v1/chat/access", `${validObjectId}:member:pending`, 403, "ACCOUNT_RESTRICTED"],
+    ["POST", "/api/v1/reports", `${validObjectId}:member:active`, 403, "ACCOUNT_RESTRICTED"],
+    ["GET", "/api/v1/admin/reviews", `${validObjectId}:member:approved`, 403, "ROLE_FORBIDDEN"],
+    ["GET", "/api/v1/admin/reviews", `${validObjectId}:staff:suspended`, 403, "ACCOUNT_RESTRICTED"],
+    [
+      "GET",
+      "/api/v1/admin/chat-reports",
+      `${validObjectId}:member:approved`,
+      403,
+      "ROLE_FORBIDDEN",
+    ],
+    ["GET", "/api/v1/admin/staff", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    [
+      "PATCH",
+      `/api/v1/admin/users/${validObjectId}/status`,
+      `${validObjectId}:staff:active`,
+      403,
+      "ROLE_FORBIDDEN",
+    ],
+    [
+      "PATCH",
+      `/api/v1/admin/users/${validObjectId}/status`,
+      `${validObjectId}:admin:suspended`,
+      403,
+      "ACCOUNT_RESTRICTED",
+    ],
+  ] as const;
+
+  for (const [method, url, auth, expectedStatus, expectedCode] of cases) {
+    const response = await app.inject({
+      method,
+      url,
+      headers: headersFor(auth, method !== "GET"),
+      ...(method !== "GET" && { payload: {} }),
+    });
+    assert.equal(response.statusCode, expectedStatus, `${method} ${url} (${auth ?? "anon"})`);
+    assert.equal(response.json().error, expectedCode);
+  }
+
+  await app.close();
+});
+
+test("server modules follow 4-file feature layout and decouple discovery and media controllers", () => {
+  const modulesDir = path.resolve(import.meta.dirname, "../src/modules");
+  const featureDirs = readdirSync(modulesDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+  for (const feature of featureDirs) {
+    const files = readdirSync(path.join(modulesDir, feature)).sort();
+    assert.deepEqual(files, [
+      `${feature}.controller.ts`,
+      `${feature}.route.ts`,
+      `${feature}.schema.ts`,
+      `${feature}.service.ts`,
+    ]);
+  }
+
+  const chatService = readFileSync(path.join(modulesDir, "chat/chat.service.ts"), "utf8");
+  const reportsService = readFileSync(
+    path.join(modulesDir, "chat-reports/chat-reports.service.ts"),
+    "utf8",
+  );
+  const mediaController = readFileSync(path.join(modulesDir, "media/media.controller.ts"), "utf8");
+  assert.equal(chatService.includes("discovery.service"), false);
+  assert.equal(reportsService.includes("discovery.service"), false);
+  assert.equal(mediaController.includes("onboarding.service"), false);
+});
