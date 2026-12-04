@@ -10,6 +10,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Types } from "mongoose";
 import type { Constants, MediaKind } from "../plugins/constants.plugin.js";
 import type { Env } from "../plugins/env.plugin.js";
+import { clock } from "./clock.js";
+import { ApiError } from "./http.js";
 
 export function mediaObjectKey(asset: { _id: Types.ObjectId | string; kind: MediaKind }) {
   return `${asset.kind}/${typeof asset._id === "string" ? asset._id : asset._id.toHexString()}`;
@@ -22,6 +24,36 @@ export interface HeaderObject {
   bytes: Buffer;
 }
 
+export interface SignedMediaUrl {
+  url: string;
+  expiresAt: string;
+}
+
+export async function signMediaView(
+  storage: MediaStore,
+  id: Types.ObjectId | string,
+  kind: MediaKind,
+  now?: Date,
+): Promise<{ id: string; url: string; expiresAt: string }> {
+  const idString = typeof id === "string" ? id : id.toHexString();
+  const signed = await storage
+    .presignGet({ key: mediaObjectKey({ _id: idString, kind }), kind, now })
+    .catch((error: unknown) => {
+      throw new ApiError(503, "MEDIA_UNAVAILABLE", { cause: error });
+    });
+  return { id: idString, ...signed };
+}
+
+export function quantizedGetSigningWindow(now: Date, lifetimeMs: number, bucketMs: number) {
+  const bucketStartMs = Math.floor(now.getTime() / bucketMs) * bucketMs;
+  return {
+    signingDate: new Date(bucketStartMs),
+    expiresInSeconds: Math.floor(lifetimeMs / 1000),
+    expiresAt: new Date(bucketStartMs + lifetimeMs).toISOString(),
+    cacheMaxAgeSeconds: Math.max(0, Math.floor((lifetimeMs - bucketMs) / 1000)),
+  };
+}
+
 export interface MediaStore {
   presignPut(input: {
     key: string;
@@ -29,8 +61,8 @@ export interface MediaStore {
     sizeBytes: number;
     createdAt: Date;
   }): Promise<{ putUrl: string; headers: Record<string, string> }>;
+  presignGet(input: { key: string; kind: MediaKind; now?: Date }): Promise<SignedMediaUrl>;
   readHeader(key: string, maxBytes: number): Promise<HeaderObject | null>;
-  get(key: string): Promise<Readable>;
   delete(key: string): Promise<void>;
 }
 
@@ -79,7 +111,19 @@ export function createR2Store(
   {
     maxR2RequestTime,
     mediaUploadPutLifetime,
-  }: Pick<Constants["media"], "maxR2RequestTime" | "mediaUploadPutLifetime">,
+    mediaGetUrlLifetime,
+    mediaGetUrlBucket,
+    selfieGetUrlLifetime,
+    selfieGetUrlBucket,
+  }: Pick<
+    Constants["media"],
+    | "maxR2RequestTime"
+    | "mediaUploadPutLifetime"
+    | "mediaGetUrlLifetime"
+    | "mediaGetUrlBucket"
+    | "selfieGetUrlLifetime"
+    | "selfieGetUrlBucket"
+  >,
 ): MediaStore {
   const bucket = env.R2_BUCKET;
   const client = createR2Client({
@@ -106,6 +150,22 @@ export function createR2Store(
         },
       );
       return { putUrl, headers: { "Content-Type": contentType, "If-None-Match": "*" } };
+    },
+    async presignGet({ key, kind, now = clock.now() }) {
+      const lifetimeMs = kind === "selfie" ? selfieGetUrlLifetime : mediaGetUrlLifetime;
+      const bucketMs = kind === "selfie" ? selfieGetUrlBucket : mediaGetUrlBucket;
+      const { signingDate, expiresInSeconds, expiresAt, cacheMaxAgeSeconds } =
+        quantizedGetSigningWindow(now, lifetimeMs, bucketMs);
+      const url = await getSignedUrl(
+        client,
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ResponseCacheControl: `private, max-age=${cacheMaxAgeSeconds}`,
+        }),
+        { signingDate, expiresIn: expiresInSeconds },
+      );
+      return { url, expiresAt };
     },
     async readHeader(key, maxBytes) {
       try {
@@ -139,13 +199,6 @@ export function createR2Store(
         }
         throw error;
       }
-    },
-    async get(key) {
-      const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), {
-        abortSignal: AbortSignal.timeout(maxR2RequestTime),
-      });
-      if (!object.Body || !("pipe" in object.Body)) throw new Error("Invalid R2 response body.");
-      return object.Body;
     },
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), {

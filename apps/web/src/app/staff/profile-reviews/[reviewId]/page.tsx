@@ -1,6 +1,5 @@
 import type { Gender, Intention, Interest, ReviewStatus } from "@dating/constants";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -9,6 +8,7 @@ import {
   interestLabels,
 } from "@/components/onboarding/onboarding-config";
 import { ReviewDecisionForm } from "@/components/staff/review-decision-form";
+import { ReviewMediaGrid, type ReviewMediaView } from "@/components/staff/review-media-grid";
 import { getPageApi, requireStaffPage } from "@/lib/auth-server";
 import { ApiError } from "@/lib/member-api";
 
@@ -29,9 +29,9 @@ type ReviewDetails = {
   bio?: string;
   interests?: Interest[];
   relationshipIntention?: Intention;
-  profilePicture?: string;
-  media: string[];
-  verificationSelfieId?: string;
+  profilePicture?: ReviewMediaView;
+  media: ReviewMediaView[];
+  verificationSelfie?: ReviewMediaView;
 };
 
 export default async function ProfileReviewPage({
@@ -74,11 +74,6 @@ export default async function ProfileReviewPage({
     },
     { label: "Bio", value: profile.bio },
   ];
-  const images = [
-    { id: profile.profilePicture, label: "Profile picture" },
-    ...profile.media.map((id, index) => ({ id, label: `Gallery photo ${index + 1}` })),
-    { id: profile.verificationSelfieId, label: "Private verification selfie" },
-  ];
   const pending = review.status === "pending";
   const ownProfile = profile.profileId === session.user.id;
 
@@ -110,25 +105,14 @@ export default async function ProfileReviewPage({
             <h2 id="review-images" className="font-semibold">
               Submitted images
             </h2>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              {images.map(
-                ({ id, label }) =>
-                  id && (
-                    <figure key={id} className="grid gap-2">
-                      <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
-                        <Image
-                          src={`/api/v1/admin/reviews/${reviewId}/media/${id}`}
-                          alt={label}
-                          fill
-                          unoptimized
-                          className="object-contain"
-                        />
-                      </div>
-                      <figcaption className="text-sm text-muted-foreground">{label}</figcaption>
-                    </figure>
-                  ),
-              )}
-            </div>
+            <ReviewMediaGrid
+              reviewId={reviewId}
+              initialMedia={{
+                profilePicture: profile.profilePicture,
+                media: profile.media,
+                verificationSelfie: profile.verificationSelfie,
+              }}
+            />
           </section>
           {ownProfile ? (
             <p className="text-sm text-muted-foreground">

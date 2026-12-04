@@ -1,8 +1,15 @@
 "use client";
 
 import { profileConstants } from "@dating/constants";
-import { createContext, type ReactNode, useContext, useState } from "react";
-import type { ActiveSnapshot, Gender, Intention, Interest } from "./onboarding-api";
+import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from "react";
+import {
+  type ActiveSnapshot,
+  type Gender,
+  type Intention,
+  type Interest,
+  loadOnboarding,
+  type MediaView,
+} from "./onboarding-api";
 import type { ProfileStep } from "./onboarding-config";
 
 export { genderLabels, intentionLabels, interestLabels } from "./onboarding-config";
@@ -10,11 +17,11 @@ export { genderLabels, intentionLabels, interestLabels } from "./onboarding-conf
 const { minAge, maxAge, ageTimeZone, maxNameLength, maxBioLength, maxInterests } = profileConstants;
 
 export type OnboardingPhoto =
-  | { id: string; file: File; savedId?: string }
-  | { id: string; file?: never; savedId: string };
+  | { id: string; file: File; savedId?: string; url?: string; expiresAt?: string }
+  | { id: string; file?: never; savedId: string; url: string; expiresAt: string };
 
-export function savedPhoto(id: string): OnboardingPhoto {
-  return { id, savedId: id };
+export function savedPhoto(media: MediaView): OnboardingPhoto {
+  return { id: media.id, savedId: media.id, url: media.url, expiresAt: media.expiresAt };
 }
 
 export type OnboardingDraft = {
@@ -59,9 +66,19 @@ type DraftUpdate =
 type OnboardingSession = {
   draft: OnboardingDraft;
   update: (values: DraftUpdate) => void;
+  refreshMediaUrls: (failedUrl: string) => Promise<boolean>;
 };
 
 const DraftContext = createContext<OnboardingSession | null>(null);
+
+function refreshSavedPhoto(
+  photo: OnboardingPhoto | null,
+  freshById: Map<string, MediaView>,
+): OnboardingPhoto | null {
+  if (!photo || photo.file) return photo;
+  const fresh = freshById.get(photo.savedId);
+  return fresh ? { ...photo, url: fresh.url, expiresAt: fresh.expiresAt } : photo;
+}
 
 export function OnboardingProvider({
   initialSnapshot,
@@ -71,15 +88,51 @@ export function OnboardingProvider({
   children: ReactNode;
 }) {
   const [draft, setDraft] = useState(() => draftFromSnapshot(initialSnapshot));
+  const attemptedRefreshUrls = useRef(new Set<string>());
+  const activeRefresh = useRef<Promise<ActiveSnapshot | null> | null>(null);
 
-  function update(values: DraftUpdate) {
+  const update = useCallback((values: DraftUpdate) => {
     setDraft((current) => ({
       ...current,
       ...(typeof values === "function" ? values(current) : values),
     }));
-  }
+  }, []);
 
-  return <DraftContext.Provider value={{ draft, update }}>{children}</DraftContext.Provider>;
+  const refreshMediaUrls = useCallback(async (failedUrl: string) => {
+    if (attemptedRefreshUrls.current.has(failedUrl)) return false;
+    attemptedRefreshUrls.current.add(failedUrl);
+    if (!activeRefresh.current) {
+      activeRefresh.current = loadOnboarding()
+        .then((snapshot) => (snapshot.nextStep === "restricted" ? null : snapshot))
+        .catch(() => null)
+        .finally(() => {
+          activeRefresh.current = null;
+        });
+    }
+    const snapshot = await activeRefresh.current;
+    if (!snapshot) return false;
+    const freshById = new Map<string, MediaView>();
+    if (snapshot.profilePicture) freshById.set(snapshot.profilePicture.id, snapshot.profilePicture);
+    for (const item of snapshot.media) freshById.set(item.id, item);
+    if (snapshot.verificationSelfie) {
+      freshById.set(snapshot.verificationSelfie.id, snapshot.verificationSelfie);
+    }
+    setDraft((current) => ({
+      ...current,
+      profilePicture: refreshSavedPhoto(current.profilePicture, freshById),
+      media: current.media
+        .map((photo) => refreshSavedPhoto(photo, freshById))
+        .filter((photo): photo is OnboardingPhoto => photo !== null),
+      verificationSelfie: refreshSavedPhoto(current.verificationSelfie, freshById),
+    }));
+    return true;
+  }, []);
+
+  return (
+    <DraftContext.Provider value={{ draft, update, refreshMediaUrls }}>
+      {children}
+    </DraftContext.Provider>
+  );
 }
 
 export function useOnboardingDraft() {

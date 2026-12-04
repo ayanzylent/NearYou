@@ -62,7 +62,7 @@ export function SelfieFields({
   const [mode, setMode] = useState<"idle" | "opening" | "live" | "capturing">("idle");
   const [ready, setReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
-  const [failedPreviewId, setFailedPreviewId] = useState<string>();
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState<string>();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -170,7 +170,7 @@ export function SelfieFields({
 
   const message = cameraError || error;
   const showViewfinder = mode !== "idle" || hasSelfie;
-  const previewUnavailable = Boolean(selfie && !selfie.file && failedPreviewId === selfie.savedId);
+  const previewUnavailable = Boolean(selfie && !selfie.file && failedPreviewUrl === selfie.url);
   const errorAttributes = {
     "aria-invalid": Boolean(message),
     "aria-describedby": message ? "selfie-camera-error" : undefined,
@@ -268,7 +268,9 @@ export function SelfieFields({
               <ProfilePhoto
                 photo={selfie}
                 alt="Your private verification selfie"
-                onError={() => setFailedPreviewId(selfie.savedId)}
+                onError={() => {
+                  if (selfie.url) setFailedPreviewUrl(selfie.url);
+                }}
               />
             )
           ) : null}

@@ -6,7 +6,6 @@ import Image from "next/image";
 import { type ChangeEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { onboardingImage } from "./onboarding-api";
 import { type OnboardingPhoto, type StepErrors, useOnboardingDraft } from "./onboarding-draft";
 import { FieldError, RequiredMark } from "./onboarding-fields";
 import { imageAccept, photoError } from "./onboarding-image";
@@ -34,15 +33,23 @@ export function ProfilePhoto({
   alt: string;
   onError?: () => void;
 }) {
+  const { refreshMediaUrls } = useOnboardingDraft();
   if (photo.file) return <PhotoPreview file={photo.file} alt={alt} />;
+  const url = photo.url;
   return (
     <Image
-      src={onboardingImage(photo.savedId)}
+      key={url}
+      src={url}
       alt={alt}
       className="object-cover"
       fill
       unoptimized
-      onError={onError}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        void refreshMediaUrls(url).then((refreshed) => {
+          if (!refreshed) onError?.();
+        });
+      }}
     />
   );
 }

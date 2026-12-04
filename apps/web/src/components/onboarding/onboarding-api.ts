@@ -28,6 +28,12 @@ type Review = {
   reason?: string;
 };
 
+export type MediaView = {
+  id: string;
+  url: string;
+  expiresAt: string;
+};
+
 export type OnboardingSnapshot =
   | { status: string; nextStep: Extract<OnboardingNextStep, "restricted"> }
   | {
@@ -35,9 +41,9 @@ export type OnboardingSnapshot =
       nextStep: Exclude<OnboardingNextStep, "restricted">;
       revision: number;
       details: DatingDetails;
-      profilePicture?: string;
-      media: string[];
-      verificationSelfie?: string;
+      profilePicture?: MediaView;
+      media: MediaView[];
+      verificationSelfie?: MediaView;
       hasVerificationSelfie: boolean;
       review?: Review;
     };
@@ -118,10 +124,6 @@ export function submitOnboarding(revision: number) {
     `${onboardingPath}/submit`,
     revisionRequest(revision, { method: "POST" }),
   );
-}
-
-export function onboardingImage(id: string) {
-  return `/api/v1/${onboardingPath}/media/${encodeURIComponent(id)}`;
 }
 
 function onboardingMutation<T = OnboardingSnapshot>(

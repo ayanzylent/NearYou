@@ -41,19 +41,41 @@ export async function listChatInvitations(
 ) {
   const id = authenticatedUserId(request);
   const { direction, cursor } = request.query;
-  return ok(await listInvitations(id, direction, request.server.constants, cursor));
+  return ok(
+    await listInvitations(
+      id,
+      direction,
+      request.server.constants,
+      request.server.mediaStore,
+      cursor,
+    ),
+  );
 }
 
 export async function listChatConversations(
   request: FastifyRequest<{ Querystring: Static<typeof conversationListQuery> }>,
 ) {
   const id = authenticatedUserId(request);
-  return ok(await listConversations(id, request.server.constants, request.query.cursor));
+  return ok(
+    await listConversations(
+      id,
+      request.server.constants,
+      request.server.mediaStore,
+      request.query.cursor,
+    ),
+  );
 }
 
 export async function getChatConversation(request: FastifyRequest<{ Params: ConversationParams }>) {
   const id = authenticatedUserId(request);
-  return ok(await getConversation(id, request.params.id, request.server.constants.profile));
+  return ok(
+    await getConversation(
+      id,
+      request.params.id,
+      request.server.constants.profile,
+      request.server.mediaStore,
+    ),
+  );
 }
 
 export async function listChatMessages(

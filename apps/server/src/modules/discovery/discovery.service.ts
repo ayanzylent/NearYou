@@ -1,6 +1,5 @@
-import mongoose from "mongoose";
-import { ChatConversation, ChatInvite, chatPairKey } from "../../db/models/chat.model.js";
-import { MediaAsset } from "../../db/models/media-asset.model.js";
+import type mongoose from "mongoose";
+import { ChatConversation, ChatInvite } from "../../db/models/chat.model.js";
 import { Profile } from "../../db/models/profile.model.js";
 import { Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
@@ -8,11 +7,10 @@ import { ApiError } from "../../lib/http.js";
 import {
   calendarDate,
   type ChatMember,
-  discoverPhotoUrl,
-  loadChatMember,
-  matchesDiscoverPreferences,
   memberAge,
+  signProfilePhotos,
 } from "../../lib/member-eligibility.js";
+import type { MediaStore } from "../../lib/storage.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
 
 type Relation = "available" | "incoming" | "outgoing" | "active";
@@ -31,6 +29,7 @@ export async function listDiscover(
   viewer: ChatMember,
   limit: number,
   profile: Constants["profile"],
+  storage: MediaStore,
   cursor?: string,
 ) {
   if (cursor && !/^[a-f0-9]{24}$/.test(cursor)) throw new ApiError(400, "INVALID_CURSOR");
@@ -110,6 +109,10 @@ export async function listDiscover(
     },
   ]);
   const page = candidates.slice(0, limit);
+  const photos = await signProfilePhotos(
+    page.map(({ _id, profilePicture }) => ({ id: _id, profilePicture })),
+    storage,
+  );
   return {
     items: page.map((candidate) => {
       const {
@@ -117,10 +120,10 @@ export async function listDiscover(
         bio,
         name,
         dateOfBirth,
-        profilePicture,
         invitation,
         conversation,
       } = candidate;
+      const photo = photos.get(id);
       let relation: Relation = "available";
       if (conversation?.state === "active") relation = "active";
       else if (invitation) relation = invitation.senderId === viewer.id ? "outgoing" : "incoming";
@@ -129,7 +132,8 @@ export async function listDiscover(
         name,
         age: memberAge(dateOfBirth, today),
         bio,
-        photoUrl: profilePicture ? discoverPhotoUrl(id) : undefined,
+        photoUrl: photo?.url,
+        photoExpiresAt: photo?.expiresAt,
         relation,
         invitationId: invitation?._id.toHexString(),
         conversationId: relation === "active" ? conversation?._id.toHexString() : undefined,
@@ -137,35 +141,4 @@ export async function listDiscover(
     }),
     nextCursor: candidates.length > limit ? page.at(-1)?._id : undefined,
   };
-}
-
-export async function getDiscoverPhoto(
-  viewer: ChatMember,
-  targetId: string,
-  profile: Constants["profile"],
-) {
-  const asset = await mongoose.connection.transaction(async (session) => {
-    const target = await loadChatMember(targetId, profile, session);
-    if (!target?.profile.profilePicture || viewer.id === targetId) return null;
-    const pair = await ChatConversation.findOne(
-      { pairKey: chatPairKey(viewer.id, targetId) },
-      null,
-      { session },
-    ).lean();
-    if (pair?.state === "blocked") return null;
-    const knownContact = pair?.firstOpenedAt || pair?.pendingInviteId;
-    if (!knownContact && !matchesDiscoverPreferences(viewer, target)) return null;
-    return MediaAsset.findOne(
-      {
-        _id: target.profile.profilePicture,
-        ownerId: targetId,
-        kind: "profile",
-        state: "attached",
-      },
-      null,
-      { session },
-    ).lean();
-  });
-  if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  return asset;
 }

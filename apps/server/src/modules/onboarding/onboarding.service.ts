@@ -6,6 +6,7 @@ import { Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
+import { type MediaStore, signMediaView } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants, MediaKind } from "../../plugins/constants.plugin.js";
 import {
@@ -54,7 +55,7 @@ function isLockedReview(review: Draft["review"]) {
   return review?.status === "approved" || review?.status === "pending";
 }
 
-function activeSelfieQuery(ownerId: string, draft: Draft, now: Date) {
+export function activeSelfieQuery(ownerId: string, draft: Draft, now: Date) {
   const { review } = draft;
   const locked = isLockedReview(review);
   const selfieId = locked ? review?.verificationSelfieId : draftSelfie(draft);
@@ -66,19 +67,6 @@ function activeSelfieQuery(ownerId: string, draft: Draft, now: Date) {
       ...(locked ? {} : { deleteAfter: { $gt: now } }),
     },
   };
-}
-
-export function ownerImageFilter(ownerId: string, id: string, draft: Draft, now: Date) {
-  const { profile } = draft;
-  if (!profile) return null;
-  if (profile.profilePicture?.equals(id)) {
-    return { _id: id, ...attachedPhoto(ownerId, "profile") };
-  }
-  if (profile.media?.some((item) => item.equals(id))) {
-    return { _id: id, ...attachedPhoto(ownerId, "gallery") };
-  }
-  const selfieQuery = activeSelfieQuery(ownerId, draft, now);
-  return selfieQuery?.selfieId.equals(id) ? selfieQuery.filter : null;
 }
 
 export function nextOnboardingStep({
@@ -100,13 +88,21 @@ export function nextOnboardingStep({
   return "verification";
 }
 
-export function getSnapshot(ownerId: string, constants: Constants) {
-  return mongoose.connection.transaction((session) => readSnapshot(ownerId, session, constants), {
-    readConcern: { level: "snapshot" },
-  });
+export function getSnapshot(ownerId: string, storage: MediaStore, constants: Constants) {
+  return mongoose.connection.transaction(
+    (session) => readSnapshot(ownerId, session, storage, constants),
+    {
+      readConcern: { level: "snapshot" },
+    },
+  );
 }
 
-export async function readSnapshot(ownerId: string, session: ClientSession, constants: Constants) {
+export async function readSnapshot(
+  ownerId: string,
+  session: ClientSession,
+  storage: MediaStore,
+  constants: Constants,
+) {
   const user = await Users.findOne({ _id: new Types.ObjectId(ownerId) }, { session });
   if (!user) throw new ApiError(401, "SIGN_IN_REQUIRED");
   if (user.role !== "member") throw new ApiError(403, "ROLE_FORBIDDEN");
@@ -135,6 +131,26 @@ export async function readSnapshot(ownerId: string, session: ClientSession, cons
           ...attachedPhoto(ownerId, "profile"),
         }).session(session))),
   );
+  const galleryIds = profile?.media ?? [];
+  let visibleGalleryIds = galleryIds;
+  if (galleryIds.length && !locked) {
+    const verifiedGallery = await MediaAsset.find(
+      { _id: { $in: galleryIds }, ...attachedPhoto(ownerId, "gallery") },
+      { _id: 1 },
+      { session },
+    ).lean();
+    const verifiedSet = new Set(verifiedGallery.map(({ _id }) => _id.toHexString()));
+    visibleGalleryIds = galleryIds.filter((id) => verifiedSet.has(id.toHexString()));
+  }
+  const [profilePictureView, mediaViews, verificationSelfieView] = await Promise.all([
+    hasProfilePicture && profilePicture
+      ? signMediaView(storage, profilePicture, "profile", now)
+      : undefined,
+    Promise.all(visibleGalleryIds.map((id) => signMediaView(storage, id, "gallery", now))),
+    hasVerificationSelfie && selfieQuery
+      ? signMediaView(storage, selfieQuery.selfieId, "selfie", now)
+      : undefined,
+  ]);
   const preferences = profile?.preferences ?? undefined;
   const validPreferences = hasPreferences(preferences, constants.profile);
   return {
@@ -155,9 +171,9 @@ export async function readSnapshot(ownerId: string, session: ClientSession, cons
       interests: profile?.interests ?? [],
       relationshipIntention: profile?.relationshipIntention ?? undefined,
     },
-    profilePicture: hasProfilePicture ? profilePicture?.toHexString() : undefined,
-    media: profile?.media?.map((id) => id.toHexString()) ?? [],
-    verificationSelfie: hasVerificationSelfie ? selfieQuery?.selfieId.toHexString() : undefined,
+    profilePicture: profilePictureView,
+    media: mediaViews,
+    verificationSelfie: verificationSelfieView,
     hasVerificationSelfie,
     review: review ? presentReview(review) : undefined,
   };
@@ -167,6 +183,7 @@ export async function saveDetails(
   ownerId: string,
   revision: number,
   details: DetailsInput,
+  storage: MediaStore,
   constants: Constants,
 ) {
   validateBirthDate(details.dateOfBirth, clock.now(), constants.profile);
@@ -220,7 +237,7 @@ export async function saveDetails(
         { session, runValidators: true },
       );
     }
-    return readSnapshot(ownerId, session, constants);
+    return readSnapshot(ownerId, session, storage, constants);
   });
 }
 
@@ -299,6 +316,7 @@ export async function updateGallery(
   ownerId: string,
   revision: number,
   media: string[],
+  storage: MediaStore,
   constants: Constants,
 ) {
   return mongoose.connection.transaction(async (session) => {
@@ -321,17 +339,8 @@ export async function updateGallery(
       clock.now(),
       session,
     );
-    return readSnapshot(ownerId, session, constants);
+    return readSnapshot(ownerId, session, storage, constants);
   });
-}
-
-export async function getOwnerImage(ownerId: string, id: string) {
-  const draft = await loadDraft(ownerId);
-  const filter = ownerImageFilter(ownerId, id, draft, clock.now());
-  if (!filter) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  const asset = await MediaAsset.findOne(filter).lean();
-  if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  return asset;
 }
 
 export async function submitProfile(ownerId: string, revision: number, constants: Constants) {

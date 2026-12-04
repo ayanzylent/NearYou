@@ -33,7 +33,11 @@ export const failureSchema = Type.Object({
   statusCode: Type.Integer(),
 });
 export const errors = { "4xx": failureSchema, "5xx": failureSchema } as const;
-export const imageResponse = { 200: Type.Unknown(), ...errors } as const;
+export const mediaViewSchema = Type.Object({
+  id: objectId,
+  url: Type.String(),
+  expiresAt: isoDate,
+});
 
 export function response<T extends TSchema>(data: T) {
   return {

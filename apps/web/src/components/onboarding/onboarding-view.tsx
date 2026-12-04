@@ -192,20 +192,22 @@ export function OnboardingView({
     }
 
     const wanted = new Set(draft.media.map((photo) => photo.savedId));
-    const retained = saved.current.media.filter((id) => wanted.has(id));
+    const retained = saved.current.media.map(({ id }) => id).filter((id) => wanted.has(id));
     if (retained.length < saved.current.media.length) {
       await acceptMutation(saveOnboardingGallery(saved.current.revision, retained));
     }
 
     for (const photo of draft.media) {
       if (!photo.file) continue;
-      const previous = saved.current;
-      const index = photo.savedId ? previous.media.indexOf(photo.savedId) : previous.media.length;
+      const previousIds = saved.current.media.map(({ id }) => id);
+      const index = photo.savedId ? previousIds.indexOf(photo.savedId) : previousIds.length;
       const next = await uploadPhoto("gallery", photo.file, photo.savedId);
-      const savedId = next.media[index];
-      if (!savedId || previous.media.includes(savedId)) throw new ApiError(412, "STALE_REVISION");
+      const savedMedia = next.media[index];
+      if (!savedMedia || previousIds.includes(savedMedia.id)) {
+        throw new ApiError(412, "STALE_REVISION");
+      }
       update((current) => ({
-        media: current.media.map((entry) => (entry.id === photo.id ? savedPhoto(savedId) : entry)),
+        media: current.media.map((entry) => (entry.id === photo.id ? savedPhoto(savedMedia) : entry)),
       }));
     }
   }

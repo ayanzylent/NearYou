@@ -155,12 +155,17 @@ function validateHeaderObject(
   }
 }
 
-async function attachedResult(asset: OwnedAsset, session: ClientSession, constants: Constants) {
+async function attachedResult(
+  asset: OwnedAsset,
+  session: ClientSession,
+  storage: MediaStore,
+  constants: Constants,
+) {
   return {
     state: "attached",
     assetId: asset._id.toHexString(),
     committedRevision: asset.revision + 1,
-    snapshot: await readSnapshot(asset.ownerId, session, constants),
+    snapshot: await readSnapshot(asset.ownerId, session, storage, constants),
   } as const;
 }
 
@@ -192,7 +197,10 @@ export async function completeMediaUpload(
     const now = clock.now();
     checkCompletion(asset, revision, now, media.mediaUploadCompletionGrace);
     if (asset.state === "attached") {
-      return { kind: "attached", data: await attachedResult(asset, session, constants) } as const;
+      return {
+        kind: "attached",
+        data: await attachedResult(asset, session, storage, constants),
+      } as const;
     }
 
     const target = { ownerId, revision, slot: asset.kind, replace: asset.replace };
@@ -226,7 +234,7 @@ export async function completeMediaUpload(
     return {
       kind: "attached",
       event: "attached",
-      data: await attachedResult(asset, session, constants),
+      data: await attachedResult(asset, session, storage, constants),
     } as const;
   });
 

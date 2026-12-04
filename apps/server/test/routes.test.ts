@@ -67,9 +67,12 @@ test("decoupled module routes resolve at dedicated prefixes and reject legacy ne
     ["GET", "/api/v1/user/onboarding"],
     ["POST", "/api/v1/user/onboarding/media/uploads"],
     ["GET", `/api/v1/user/onboarding/media/${validObjectId}`],
+    ["GET", `/api/v1/onboarding/media/${validObjectId}`],
     ["GET", "/api/v1/user/chat/access"],
     ["GET", "/api/v1/user/chat/discover"],
     ["GET", `/api/v1/user/chat/discover/${validObjectId}/photo`],
+    ["GET", `/api/v1/discover/${validObjectId}/photo`],
+    ["GET", `/api/v1/admin/reviews/${validObjectId}/media/${validObjectId}`],
     ["POST", "/api/v1/user/chat/reports"],
   ] as const;
 
@@ -91,11 +94,10 @@ test("decoupled module routes resolve at dedicated prefixes and reject legacy ne
       `${validObjectId}:member:active`,
       { bad: true },
     ],
-    ["GET", `/api/v1/onboarding/media/not-an-id`, `${validObjectId}:member:active`],
     ["GET", "/api/v1/discover?cursor=!", `${validObjectId}:member:approved`],
-    ["GET", "/api/v1/discover/not-an-id/photo", `${validObjectId}:member:approved`],
     ["POST", "/api/v1/reports", `${validObjectId}:member:approved`, {}],
     ["GET", "/api/v1/admin/reviews?cursor=bad", `${validObjectId}:staff:active`],
+    ["GET", "/api/v1/admin/reviews/bad", `${validObjectId}:staff:active`],
     ["GET", "/api/v1/admin/chat-reports?status=bad", `${validObjectId}:staff:active`],
     ["POST", "/api/v1/admin/staff", `${validObjectId}:admin:active`, {}],
     ["PATCH", `/api/v1/admin/users/${validObjectId}/status`, `${validObjectId}:admin:active`, {}],
@@ -205,7 +207,9 @@ test("server modules follow 4-file feature layout and decouple discovery and med
     "utf8",
   );
   const mediaController = readFileSync(path.join(modulesDir, "media/media.controller.ts"), "utf8");
+  const httpLib = readFileSync(path.resolve(modulesDir, "../lib/http.ts"), "utf8");
   assert.equal(chatService.includes("discovery.service"), false);
   assert.equal(reportsService.includes("discovery.service"), false);
   assert.equal(mediaController.includes("onboarding.service"), false);
+  assert.equal(httpLib.includes("sendPrivateImage"), false);
 });

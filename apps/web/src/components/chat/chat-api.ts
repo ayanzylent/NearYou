@@ -3,7 +3,7 @@ import { ApiError, memberApi } from "@/lib/member-api";
 
 const prefix = "chat/";
 
-export type Peer = { id: string; name: string; photoUrl?: string };
+export type Peer = { id: string; name: string; photoUrl?: string; photoExpiresAt?: string };
 export type Conversation = {
   id: string;
   peer: Peer;

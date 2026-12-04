@@ -5,7 +5,7 @@ import { Types } from "mongoose";
 import { Check } from "typebox/value";
 import { initializeProfileModel } from "../src/db/models/profile.model.js";
 import { createOnboardingSchemas } from "../src/modules/onboarding/onboarding.schema.js";
-import { nextOnboardingStep, ownerImageFilter } from "../src/modules/onboarding/onboarding.service.js";
+import { activeSelfieQuery, nextOnboardingStep } from "../src/modules/onboarding/onboarding.service.js";
 import { constantsPlugin } from "../src/plugins/constants.plugin.js";
 
 test("onboarding details schema omits adultConfirmed and validates interests enum", async () => {
@@ -80,10 +80,35 @@ test("onboarding snapshot schema and nextOnboardingStep end at verification with
     Check(onboardingSnapshot, {
       status: "active",
       nextStep: "verification",
-      verificationSelfie: "507f1f77bcf86cd799439011",
+      profilePicture: {
+        id: "507f1f77bcf86cd799439012",
+        url: "https://bucket.example.r2.cloudflarestorage.com/profile/507f1f77bcf86cd799439012",
+        expiresAt: "2026-12-03T12:15:00.000Z",
+      },
+      media: [
+        {
+          id: "507f1f77bcf86cd799439013",
+          url: "https://bucket.example.r2.cloudflarestorage.com/gallery/507f1f77bcf86cd799439013",
+          expiresAt: "2026-12-03T12:15:00.000Z",
+        },
+      ],
+      verificationSelfie: {
+        id: "507f1f77bcf86cd799439011",
+        url: "https://bucket.example.r2.cloudflarestorage.com/selfie/507f1f77bcf86cd799439011",
+        expiresAt: "2026-12-03T12:10:00.000Z",
+      },
       hasVerificationSelfie: true,
     }),
     true,
+  );
+  assert.equal(
+    Check(onboardingSnapshot, {
+      status: "active",
+      nextStep: "verification",
+      verificationSelfie: "507f1f77bcf86cd799439011",
+      hasVerificationSelfie: true,
+    }),
+    false,
   );
   assert.equal(Check(onboardingSnapshot, { status: "active", nextStep: "review" }), false);
   assert.equal(
@@ -116,7 +141,7 @@ test("onboarding snapshot schema and nextOnboardingStep end at verification with
   await app.close();
 });
 
-test("ownerImageFilter allows active draft and locked selfies while hiding rejected selfies", () => {
+test("activeSelfieQuery allows active draft and locked selfies while hiding rejected selfies", () => {
   const ownerId = "507f1f77bcf86cd799439011";
   const now = new Date("2026-12-03T12:00:00.000Z");
   const draftSelfieId = new Types.ObjectId("507f1f77bcf86cd799439012");
@@ -134,26 +159,20 @@ test("ownerImageFilter allows active draft and locked selfies while hiding rejec
     updatedAt: now,
   };
 
-  assert.deepEqual(
-    ownerImageFilter(
-      ownerId,
-      draftSelfieId.toHexString(),
-      { profile: baseProfile, review: null },
-      now,
-    ),
-    {
+  assert.deepEqual(activeSelfieQuery(ownerId, { profile: baseProfile, review: null }, now), {
+    selfieId: draftSelfieId,
+    filter: {
       _id: draftSelfieId,
       ownerId,
       kind: "selfie",
       state: "attached",
       deleteAfter: { $gt: now },
     },
-  );
+  });
 
   assert.equal(
-    ownerImageFilter(
+    activeSelfieQuery(
       ownerId,
-      rejectedSelfieId.toHexString(),
       {
         profile: { ...baseProfile, verificationSelfieId: rejectedSelfieId },
         review: {
@@ -171,9 +190,8 @@ test("ownerImageFilter allows active draft and locked selfies while hiding rejec
   );
 
   assert.deepEqual(
-    ownerImageFilter(
+    activeSelfieQuery(
       ownerId,
-      draftSelfieId.toHexString(),
       {
         profile: baseProfile,
         review: {
@@ -188,18 +206,20 @@ test("ownerImageFilter allows active draft and locked selfies while hiding rejec
       now,
     ),
     {
-      _id: draftSelfieId,
-      ownerId,
-      kind: "selfie",
-      state: "attached",
-      deleteAfter: { $gt: now },
+      selfieId: draftSelfieId,
+      filter: {
+        _id: draftSelfieId,
+        ownerId,
+        kind: "selfie",
+        state: "attached",
+        deleteAfter: { $gt: now },
+      },
     },
   );
 
   assert.deepEqual(
-    ownerImageFilter(
+    activeSelfieQuery(
       ownerId,
-      rejectedSelfieId.toHexString(),
       {
         profile: { ...baseProfile, verificationSelfieId: rejectedSelfieId },
         review: {
@@ -214,10 +234,13 @@ test("ownerImageFilter allows active draft and locked selfies while hiding rejec
       now,
     ),
     {
-      _id: rejectedSelfieId,
-      ownerId,
-      kind: "selfie",
-      state: "attached",
+      selfieId: rejectedSelfieId,
+      filter: {
+        _id: rejectedSelfieId,
+        ownerId,
+        kind: "selfie",
+        state: "attached",
+      },
     },
   );
 });

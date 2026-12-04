@@ -13,10 +13,13 @@ import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
 import {
+  loadChatMemberSummaries,
   loadChatMemberSummary,
   matchesDiscoverPreferences,
+  type PeerSummary,
   requireChatPeer,
 } from "../../lib/member-eligibility.js";
+import type { MediaStore } from "../../lib/storage.js";
 
 type Stored<Schema> = Schema & { _id: Types.ObjectId };
 type Conversation = Stored<IChatConversation>;
@@ -135,20 +138,18 @@ function presentMessageReceipt(message: Message) {
 async function presentConversation(
   actorId: string,
   conversation: Conversation,
-  profile: Constants["profile"],
+  summary: PeerSummary,
 ) {
-  const { own, peer } = conversationMembers(conversation, actorId);
+  const { own } = conversationMembers(conversation, actorId);
   const { connectionVersion, lastSeq, state } = conversation;
   const { clearedThroughSeq, readThroughSeq } = own;
-  const [summary, latest] = await Promise.all([
-    loadChatMemberSummary(peer.userId, profile),
+  const latest =
     lastSeq > clearedThroughSeq
-      ? ChatMessage.findOne({
+      ? await ChatMessage.findOne({
           conversationId: conversation._id,
           seq: lastSeq,
         }).lean()
-      : null,
-  ]);
+      : null;
   return {
     id: conversation._id.toHexString(),
     peer: state === "blocked" ? { id: summary.id, name: summary.name } : summary,
@@ -165,6 +166,7 @@ async function presentConversation(
 export async function listConversations(
   actorId: string,
   { chat, profile }: Pick<Constants, "chat" | "profile">,
+  storage: MediaStore,
   cursor?: string,
 ) {
   const { pageSize } = chat;
@@ -178,9 +180,15 @@ export async function listConversations(
     .lean();
   const page = conversations.slice(0, pageSize);
   const anchor = conversations.length > pageSize ? page.at(-1) : undefined;
+  const peerIds = page.map((conversation) => conversationMembers(conversation, actorId).peer.userId);
+  const summaries = await loadChatMemberSummaries(peerIds, profile, storage);
   return {
     items: await Promise.all(
-      page.map((conversation) => presentConversation(actorId, conversation, profile)),
+      page.map((conversation) => {
+        const peerId = conversationMembers(conversation, actorId).peer.userId;
+        const summary = summaries.get(peerId) ?? { id: peerId, name: "Deleted member" };
+        return presentConversation(actorId, conversation, summary);
+      }),
     ),
     nextCursor: anchor && pageCursor(anchor.lastActivityAt, anchor._id),
   };
@@ -190,10 +198,12 @@ export async function getConversation(
   actorId: string,
   conversationId: string,
   profile: Constants["profile"],
+  storage: MediaStore,
 ) {
   const conversation = await loadConversationForParticipant(actorId, conversationId);
-  const [summary, pendingInvite] = await Promise.all([
-    presentConversation(actorId, conversation, profile),
+  const { peer } = conversationMembers(conversation, actorId);
+  const [peerSummary, pendingInvite] = await Promise.all([
+    loadChatMemberSummary(peer.userId, profile, storage),
     conversation.pendingInviteId
       ? ChatInvite.findOne(
           { _id: conversation.pendingInviteId, status: "pending" },
@@ -201,6 +211,7 @@ export async function getConversation(
         ).lean()
       : null,
   ]);
+  const summary = await presentConversation(actorId, conversation, peerSummary);
   const pendingRequest =
     pendingInvite && (pendingInvite.senderId === actorId ? "outgoing" : "incoming");
   return { ...summary, pendingRequest: pendingRequest || undefined };
@@ -356,6 +367,7 @@ export async function listInvitations(
   actorId: string,
   direction: "incoming" | "outgoing",
   { chat, profile }: Pick<Constants, "chat" | "profile">,
+  storage: MediaStore,
   cursor?: string,
 ) {
   const { pageSize } = chat;
@@ -370,17 +382,19 @@ export async function listInvitations(
     .lean();
   const page = invites.slice(0, pageSize);
   const anchor = invites.length > pageSize ? page.at(-1) : undefined;
+  const peerIds = page.map((invite) =>
+    direction === "incoming" ? invite.senderId : invite.recipientId,
+  );
+  const summaries = await loadChatMemberSummaries(peerIds, profile, storage);
   return {
-    items: await Promise.all(
-      page.map(async (invite) => ({
+    items: page.map((invite) => {
+      const peerId = direction === "incoming" ? invite.senderId : invite.recipientId;
+      return {
         ...presentInvite(invite),
-        peer: await loadChatMemberSummary(
-          direction === "incoming" ? invite.senderId : invite.recipientId,
-          profile,
-        ),
+        peer: summaries.get(peerId) ?? { id: peerId, name: "Deleted member" },
         createdAt: invite.createdAt.toISOString(),
-      })),
-    ),
+      };
+    }),
     nextCursor: anchor && pageCursor(anchor.createdAt, anchor._id),
   };
 }

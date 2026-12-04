@@ -1,10 +1,9 @@
 import { type Static, Type } from "@fastify/type-provider-typebox";
 import type { Constants } from "../../plugins/constants.plugin.js";
-import { objectId } from "../../schemas/http.js";
+import { mediaViewSchema, objectId } from "../../schemas/http.js";
 import { createDatingDetails, createReviewSummary } from "../../schemas/profile.js";
 
 const birthDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
-export const ownerImageParams = Type.Object({ media: objectId });
 export function createOnboardingSchemas({
   account,
   onboarding,
@@ -12,6 +11,7 @@ export function createOnboardingSchemas({
   profileReview,
 }: Constants) {
   const gallery = Type.Array(objectId, { maxItems: profile.maxGalleryImages, uniqueItems: true });
+  const galleryViews = Type.Array(mediaViewSchema, { maxItems: profile.maxGalleryImages });
   const datingDetails = createDatingDetails(profile);
   const reviewSummary = createReviewSummary(profileReview);
   const optionalDetails = Type.Required(Type.Object(datingDetails)).properties;
@@ -40,9 +40,9 @@ export function createOnboardingSchemas({
         ...datingDetails,
       }),
     ),
-    profilePicture: Type.Optional(objectId),
-    media: Type.Optional(gallery),
-    verificationSelfie: Type.Optional(objectId),
+    profilePicture: Type.Optional(mediaViewSchema),
+    media: Type.Optional(galleryViews),
+    verificationSelfie: Type.Optional(mediaViewSchema),
     hasVerificationSelfie: Type.Optional(Type.Boolean()),
     review: Type.Optional(reviewSummary),
   });

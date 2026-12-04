@@ -1,6 +1,6 @@
 import { type Static, Type } from "@fastify/type-provider-typebox";
 import type { Constants } from "../../plugins/constants.plugin.js";
-import { objectId } from "../../schemas/http.js";
+import { mediaViewSchema, objectId } from "../../schemas/http.js";
 import { createDatingDetails, createReviewSummary } from "../../schemas/profile.js";
 
 export function createProfileReviewSchemas({
@@ -18,9 +18,9 @@ export function createProfileReviewSchemas({
     profileId: objectId,
     name: Type.Optional(Type.String()),
     ...createDatingDetails(profile),
-    profilePicture: Type.Optional(objectId),
-    media: Type.Array(objectId),
-    verificationSelfieId: Type.Optional(objectId),
+    profilePicture: Type.Optional(mediaViewSchema),
+    media: Type.Array(mediaViewSchema),
+    verificationSelfie: Type.Optional(mediaViewSchema),
   });
   const decisionBody = Type.Object(
     {
@@ -34,5 +34,4 @@ export function createProfileReviewSchemas({
   return { queueResponse, detailsResponse, decisionBody, reviewSummary };
 }
 
-export const reviewMediaParams = Type.Object({ id: objectId, assetId: objectId });
 export type ReviewDecision = Static<ReturnType<typeof createProfileReviewSchemas>["decisionBody"]>;

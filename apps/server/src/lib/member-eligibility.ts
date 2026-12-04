@@ -1,9 +1,11 @@
 import { type ClientSession, Types } from "mongoose";
+import { MediaAsset } from "../db/models/media-asset.model.js";
 import { type IProfile, Profile } from "../db/models/profile.model.js";
 import { type AuthenticatedUser, Users } from "../db/models/user.model.js";
 import type { Constants } from "../plugins/constants.plugin.js";
 import { clock } from "./clock.js";
 import { ApiError } from "./http.js";
+import { type MediaStore, signMediaView } from "./storage.js";
 
 export interface ChatMember {
   id: string;
@@ -84,8 +86,44 @@ export async function approvedMember(
   return profile ? { id, name: user.name, age, profile } : null;
 }
 
-export function discoverPhotoUrl(id: string) {
-  return `/api/v1/discover/${id}/photo`;
+export type PeerSummary = {
+  id: string;
+  name: string;
+  age?: number;
+  photoUrl?: string;
+  photoExpiresAt?: string;
+};
+
+export async function signProfilePhotos(
+  owners: ReadonlyArray<{ id: string; profilePicture?: Types.ObjectId | null }>,
+  storage: MediaStore,
+  session?: ClientSession,
+) {
+  const withPhoto = owners.flatMap((entry) =>
+    entry.profilePicture ? [{ id: entry.id, photoId: entry.profilePicture }] : [],
+  );
+  if (!withPhoto.length) return new Map<string, { url: string; expiresAt: string }>();
+  const attached = await MediaAsset.find(
+    {
+      _id: { $in: withPhoto.map(({ photoId }) => photoId) },
+      kind: "profile",
+      state: "attached",
+    },
+    { _id: 1, ownerId: 1 },
+    { session },
+  ).lean();
+  const attachedByOwner = new Map(
+    attached.map((asset) => [asset.ownerId, asset._id.toHexString()] as const),
+  );
+  const now = clock.now();
+  const entries = await Promise.all(
+    withPhoto.map(async ({ id, photoId }) => {
+      if (attachedByOwner.get(id) !== photoId.toHexString()) return null;
+      const signed = await signMediaView(storage, photoId, "profile", now);
+      return [id, { url: signed.url, expiresAt: signed.expiresAt }] as const;
+    }),
+  );
+  return new Map(entries.filter((entry) => entry !== null));
 }
 
 export async function loadChatMember(
@@ -111,21 +149,97 @@ export async function requireChatPeer(
   return member;
 }
 
+export async function loadChatMemberSummaries(
+  ids: readonly string[],
+  settings: Constants["profile"],
+  storage: MediaStore,
+  session?: ClientSession,
+): Promise<Map<string, PeerSummary>> {
+  const uniqueIds = [...new Set(ids)];
+  const objectIds = uniqueIds.flatMap((id) =>
+    Types.ObjectId.isValid(id) ? [new Types.ObjectId(id)] : [],
+  );
+  if (!uniqueIds.length) return new Map();
+
+  const normalizedIds = objectIds.map((objectId) => objectId.toHexString());
+  const [users, profiles] = await Promise.all([
+    objectIds.length
+      ? Users.find(
+          { _id: { $in: objectIds } },
+          { session, projection: { _id: 1, name: 1, role: 1, status: 1, dateOfBirth: 1 } },
+        ).toArray()
+      : [],
+    normalizedIds.length
+      ? Profile.find({ _id: { $in: normalizedIds } }, { _id: 1, profilePicture: 1 }, { session })
+          .lean()
+      : [],
+  ]);
+
+  const now = clock.now();
+  const userById = new Map(users.map((user) => [user._id.toHexString(), user] as const));
+  const profileById = new Map(profiles.map((profile) => [profile._id, profile] as const));
+  const approvedOwners: Array<{
+    id: string;
+    name: string;
+    age: number;
+    profilePicture?: Types.ObjectId | null;
+  }> = [];
+
+  for (const id of uniqueIds) {
+    const normalizedId = Types.ObjectId.isValid(id)
+      ? new Types.ObjectId(id).toHexString()
+      : undefined;
+    const user = normalizedId ? userById.get(normalizedId) : undefined;
+    if (user?.role !== "member" || user?.status !== "approved") continue;
+    const age = adultMemberAge(user.dateOfBirth, now, settings);
+    if (age === undefined) continue;
+    const profile = profileById.get(user._id.toHexString());
+    if (!profile) continue;
+    approvedOwners.push({
+      id: user._id.toHexString(),
+      name: user.name,
+      age,
+      profilePicture: profile.profilePicture,
+    });
+  }
+
+  const photos = await signProfilePhotos(approvedOwners, storage, session);
+  const approvedById = new Map(approvedOwners.map((owner) => [owner.id, owner] as const));
+  const summaries = new Map<string, PeerSummary>();
+  for (const id of uniqueIds) {
+    const normalizedId = Types.ObjectId.isValid(id)
+      ? new Types.ObjectId(id).toHexString()
+      : undefined;
+    const userExists = Boolean(normalizedId && userById.has(normalizedId));
+    if (!userExists || !normalizedId) {
+      summaries.set(id, { id, name: "Deleted member" });
+      continue;
+    }
+    const approved = approvedById.get(normalizedId);
+    if (!approved) {
+      summaries.set(id, { id, name: "Unavailable member" });
+      continue;
+    }
+    const photo = photos.get(normalizedId);
+    summaries.set(id, {
+      id,
+      name: approved.name,
+      age: approved.age,
+      photoUrl: photo?.url,
+      photoExpiresAt: photo?.expiresAt,
+    });
+  }
+  return summaries;
+}
+
 export async function loadChatMemberSummary(
   id: string,
   profile: Constants["profile"],
+  storage: MediaStore,
   session?: ClientSession,
-): Promise<{ id: string; name: string; age?: number; photoUrl?: string }> {
-  const user = await Users.findOne({ _id: new Types.ObjectId(id) }, { session });
-  if (!user) return { id, name: "Deleted member" };
-  const member = await approvedMember(user, clock.now(), profile, session);
-  if (!member) return { id, name: "Unavailable member" };
-  return {
-    id,
-    name: member.name,
-    age: member.age,
-    photoUrl: member.profile.profilePicture ? discoverPhotoUrl(id) : undefined,
-  };
+): Promise<PeerSummary> {
+  const summaries = await loadChatMemberSummaries([id], profile, storage, session);
+  return summaries.get(id) ?? { id, name: "Deleted member" };
 }
 
 export function matchesDiscoverPreferences(viewer: ChatMember, target: ChatMember) {

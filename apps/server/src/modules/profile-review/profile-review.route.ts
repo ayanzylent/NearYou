@@ -1,14 +1,13 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsync } from "fastify";
 import { addAuthGuards } from "../../middleware/permissions.middleware.js";
-import { idParams, imageResponse, paginationQuery, response } from "../../schemas/http.js";
+import { idParams, paginationQuery, response } from "../../schemas/http.js";
 import {
   decideProfileReview,
   listProfileReviews,
   profileReviewDetails,
-  profileReviewImage,
 } from "./profile-review.controller.js";
-import { createProfileReviewSchemas, reviewMediaParams } from "./profile-review.schema.js";
+import { createProfileReviewSchemas } from "./profile-review.schema.js";
 
 const tags = ["Admin Reviews"];
 
@@ -30,11 +29,6 @@ export const profileReviewRoutes: FastifyPluginAsync = async (app) => {
     "/:id",
     { schema: { tags, params: idParams, response: response(detailsResponse) } },
     profileReviewDetails,
-  );
-  router.get(
-    "/:id/media/:assetId",
-    { schema: { tags, params: reviewMediaParams, response: imageResponse } },
-    profileReviewImage,
   );
   router.post(
     "/:id/decision",

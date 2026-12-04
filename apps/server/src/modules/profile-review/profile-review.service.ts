@@ -7,6 +7,7 @@ import { type AuthenticatedUser, Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
+import { type MediaStore, signMediaView } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
 import { createProfilePreferences } from "../../schemas/profile.js";
@@ -125,27 +126,68 @@ export async function listPendingReviews(count: number, cursor?: string) {
   };
 }
 
-export async function getReviewDetails(id: string) {
-  const { review, profile, user } = await mongoose.connection.transaction(async (session) => {
-    const review = await ProfileReview.findById(id, null, { session }).lean();
-    if (!review) throw new ApiError(404, "REVIEW_NOT_FOUND");
-    const profile =
-      review.status === "pending"
-        ? await Profile.findOne({ _id: review.profileId, currentReviewId: review._id }, null, {
-            session,
-          }).lean()
-        : null;
-    const user = profile
-      ? await Users.findOne(
-          { _id: new Types.ObjectId(review.profileId) },
-          {
-            projection: { name: 1 },
-            session,
-          },
-        )
-      : null;
-    return { review, profile, user };
-  });
+export async function getReviewDetails(id: string, storage: MediaStore) {
+  const { review, profile, user, attachedAssets } = await mongoose.connection.transaction(
+    async (session) => {
+      const review = await ProfileReview.findById(id, null, { session }).lean();
+      if (!review) throw new ApiError(404, "REVIEW_NOT_FOUND");
+      const profile =
+        review.status === "pending"
+          ? await Profile.findOne({ _id: review.profileId, currentReviewId: review._id }, null, {
+              session,
+            }).lean()
+          : null;
+      const candidateIds = profile
+        ? [
+            ...(profile.profilePicture ? [profile.profilePicture] : []),
+            ...(profile.media ?? []),
+            ...(review.verificationSelfieId ? [review.verificationSelfieId] : []),
+          ]
+        : [];
+      const [user, attachedAssets] = await Promise.all([
+        profile
+          ? Users.findOne(
+              { _id: new Types.ObjectId(review.profileId) },
+              {
+                projection: { name: 1 },
+                session,
+              },
+            )
+          : null,
+        candidateIds.length
+          ? MediaAsset.find(
+              { _id: { $in: candidateIds }, ownerId: review.profileId, state: "attached" },
+              { _id: 1, kind: 1 },
+              { session },
+            ).lean()
+          : [],
+      ]);
+      return { review, profile, user, attachedAssets };
+    },
+  );
+  const now = clock.now();
+  const attachedByKind = new Map(
+    attachedAssets.map((asset) => [asset._id.toHexString(), asset.kind] as const),
+  );
+  const profilePictureId = profile?.profilePicture ?? undefined;
+  const hasProfilePicture =
+    Boolean(profilePictureId) &&
+    attachedByKind.get(profilePictureId?.toHexString() ?? "") === "profile";
+  const galleryIds = (profile?.media ?? []).filter(
+    (image) => attachedByKind.get(image.toHexString()) === "gallery",
+  );
+  const selfieId = profile ? review.verificationSelfieId : undefined;
+  const hasVerificationSelfie =
+    Boolean(selfieId) && attachedByKind.get(selfieId?.toHexString() ?? "") === "selfie";
+  const [profilePicture, media, verificationSelfie] = await Promise.all([
+    hasProfilePicture && profilePictureId
+      ? signMediaView(storage, profilePictureId, "profile", now)
+      : undefined,
+    Promise.all(galleryIds.map((image) => signMediaView(storage, image, "gallery", now))),
+    hasVerificationSelfie && selfieId
+      ? signMediaView(storage, selfieId, "selfie", now)
+      : undefined,
+  ]);
   return {
     review: presentReview(review),
     profileId: review.profileId,
@@ -155,49 +197,10 @@ export async function getReviewDetails(id: string) {
     bio: profile?.bio ?? undefined,
     interests: profile?.interests,
     relationshipIntention: profile?.relationshipIntention ?? undefined,
-    profilePicture: profile?.profilePicture?.toHexString(),
-    media: profile?.media?.map((image) => image.toHexString()) ?? [],
-    verificationSelfieId: profile ? review.verificationSelfieId?.toHexString() : undefined,
+    profilePicture,
+    media,
+    verificationSelfie,
   };
-}
-
-export async function getReviewImage(id: string, assetId: string) {
-  const asset = await mongoose.connection.transaction(async (session) => {
-    const review = await ProfileReview.findOne({ _id: id, status: "pending" }, null, {
-      session,
-    }).lean();
-    if (!review) return null;
-    const profile = await Profile.findOne({ _id: review.profileId, currentReviewId: id }, null, {
-      session,
-    }).lean();
-    if (!profile) return null;
-    if (review.verificationSelfieId?.equals(assetId)) {
-      return MediaAsset.findOne(
-        attachedSelfie(review.profileId, review.verificationSelfieId),
-        null,
-        {
-          session,
-        },
-      ).lean();
-    }
-    if (profile.profilePicture?.equals(assetId)) {
-      return MediaAsset.findOne(
-        { _id: assetId, ...attachedPhoto(review.profileId, "profile") },
-        null,
-        { session },
-      ).lean();
-    }
-    if (profile.media?.some((image) => image.equals(assetId))) {
-      return MediaAsset.findOne(
-        { _id: assetId, ...attachedPhoto(review.profileId, "gallery") },
-        null,
-        { session },
-      ).lean();
-    }
-    return null;
-  });
-  if (!asset) throw new ApiError(404, "IMAGE_NOT_FOUND");
-  return asset;
 }
 
 export async function decideReview(
