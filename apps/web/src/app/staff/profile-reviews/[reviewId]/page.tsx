@@ -1,4 +1,5 @@
 import type { Gender, Intention, Interest, ReviewStatus } from "@dating/constants";
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -9,16 +10,24 @@ import {
 } from "@/components/onboarding/onboarding-config";
 import { ReviewDecisionForm } from "@/components/staff/review-decision-form";
 import { ReviewMediaGrid, type ReviewMediaView } from "@/components/staff/review-media-grid";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPageApi, requireStaffPage } from "@/lib/auth-server";
 import { ApiError } from "@/lib/member-api";
 
 export const metadata: Metadata = { title: "Profile review" };
 
 const decisionLabels = {
-  pending: "Pending",
+  pending: "Pending review",
   approved: "Approved",
   changes_requested: "Changes requested",
 } as const satisfies Record<ReviewStatus, string>;
+
+const decisionVariants = {
+  pending: "secondary",
+  approved: "default",
+  changes_requested: "outline",
+} as const satisfies Record<ReviewStatus, "secondary" | "default" | "outline">;
 
 type ReviewDetails = {
   review: { status: ReviewStatus; reason?: string };
@@ -71,58 +80,105 @@ export default async function ProfileReviewPage({
     {
       label: "Interests",
       value: profile.interests?.map((interest) => interestLabels[interest]).join(", "),
+      wide: true,
     },
-    { label: "Bio", value: profile.bio },
+    { label: "Bio", value: profile.bio, wide: true },
   ];
   const pending = review.status === "pending";
   const ownProfile = profile.profileId === session.user.id;
 
   return (
-    <main className="grid gap-6">
-      <div className="grid gap-2">
-        <Link
-          className="w-fit text-sm text-primary hover:underline"
-          href="/staff/profile-reviews"
-          prefetch={false}
-        >
-          Back to profile reviews
-        </Link>
-        <h1 className="text-[2rem]/tight font-semibold tracking-tight">Profile review</h1>
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1.5">
+          <Link
+            className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+            href="/staff/profile-reviews"
+            prefetch={false}
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to profile reviews
+          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[1.75rem]/tight font-semibold tracking-tight sm:text-[2rem]">
+              {profile.name || "Profile review"}
+            </h1>
+            <Badge variant={decisionVariants[review.status]}>{decisionLabels[review.status]}</Badge>
+          </div>
+          <p className="font-mono text-xs text-muted-foreground wrap-anywhere">
+            Profile ID: {profile.profileId}
+          </p>
+        </div>
       </div>
-      <dl className="grid gap-4 rounded-2xl border p-4 sm:grid-cols-2 sm:p-5">
-        {details
-          .filter(({ value }) => value)
-          .map(({ label, value }) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="whitespace-pre-wrap wrap-anywhere">{value}</dd>
-            </div>
-          ))}
-      </dl>
-      {pending && (
-        <>
-          <section aria-labelledby="review-images" className="grid gap-3">
-            <h2 id="review-images" className="font-semibold">
-              Submitted images
-            </h2>
-            <ReviewMediaGrid
-              reviewId={reviewId}
-              initialMedia={{
-                profilePicture: profile.profilePicture,
-                media: profile.media,
-                verificationSelfie: profile.verificationSelfie,
-              }}
-            />
-          </section>
-          {ownProfile ? (
-            <p className="text-sm text-muted-foreground">
-              Another reviewer must decide on your profile.
-            </p>
-          ) : (
-            <ReviewDecisionForm reviewId={reviewId} />
+
+      <div
+        className={
+          pending
+            ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start"
+            : "grid max-w-3xl gap-6"
+        }
+      >
+        <div className="grid min-w-0 gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Member details</CardTitle>
+              <CardDescription>Submitted profile information and preferences.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-4 sm:grid-cols-2">
+                {details
+                  .filter(({ value }) => value)
+                  .map(({ label, value, wide }) => (
+                    <div key={label} className={wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+                      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                      <dd className="mt-1 text-sm whitespace-pre-wrap wrap-anywhere">{value}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </CardContent>
+          </Card>
+
+          {pending && (
+            <Card>
+              <CardHeader>
+                <CardTitle id="review-images">Submitted images</CardTitle>
+                <CardDescription>
+                  Compare the profile picture and gallery photos against the private selfie.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ReviewMediaGrid
+                  reviewId={reviewId}
+                  initialMedia={{
+                    profilePicture: profile.profilePicture,
+                    media: profile.media,
+                    verificationSelfie: profile.verificationSelfie,
+                  }}
+                />
+              </CardContent>
+            </Card>
           )}
-        </>
-      )}
-    </main>
+        </div>
+
+        {pending && (
+          <div className="lg:sticky lg:top-20">
+            {ownProfile ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Review decision</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">
+                    Another reviewer must decide on your profile.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <ReviewDecisionForm reviewId={reviewId} />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { idParams, paginationQuery, response } from "../../schemas/http.js";
 import {
   decideProfileReview,
   listProfileReviews,
+  pendingReviewCount,
   profileReviewDetails,
 } from "./profile-review.controller.js";
 import { createProfileReviewSchemas } from "./profile-review.schema.js";
@@ -13,7 +14,7 @@ const tags = ["Admin Reviews"];
 
 export const profileReviewRoutes: FastifyPluginAsync = async (app) => {
   addAuthGuards(app, app.constants.account.staffRoles, ["active"]);
-  const { decisionBody, detailsResponse, queueResponse, reviewSummary } =
+  const { decisionBody, detailsResponse, pendingCountResponse, queueResponse, reviewSummary } =
     createProfileReviewSchemas(app.constants);
   const router = app.withTypeProvider<TypeBoxTypeProvider>();
 
@@ -24,6 +25,11 @@ export const profileReviewRoutes: FastifyPluginAsync = async (app) => {
       schema: { tags, querystring: paginationQuery, response: response(queueResponse) },
     },
     listProfileReviews,
+  );
+  router.get(
+    "/count",
+    { schema: { tags, response: response(pendingCountResponse) } },
+    pendingReviewCount,
   );
   router.get(
     "/:id",

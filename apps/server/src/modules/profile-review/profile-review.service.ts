@@ -6,7 +6,11 @@ import { type IProfileReview, ProfileReview } from "../../db/models/profile-revi
 import { type AuthenticatedUser, Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
-import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
+import {
+  adultMemberAge,
+  signProfilePhotos,
+  validateBirthDate,
+} from "../../lib/member-eligibility.js";
 import { type MediaStore, signMediaView } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
@@ -104,7 +108,7 @@ export async function validateSubmission(
   }
 }
 
-export async function listPendingReviews(count: number, cursor?: string) {
+export async function listPendingReviews(count: number, storage: MediaStore, cursor?: string) {
   const anchor = cursor ? await ProfileReview.findById(cursor).lean() : null;
   if (cursor && !anchor) throw new ApiError(400, "INVALID_CURSOR");
   const reviews = await ProfileReview.find({
@@ -120,10 +124,43 @@ export async function listPendingReviews(count: number, cursor?: string) {
     .limit(count + 1)
     .lean();
   const page = reviews.slice(0, count);
+  const profileIds = [...new Set(page.map((review) => review.profileId))];
+  const objectIds = profileIds.flatMap((id) =>
+    Types.ObjectId.isValid(id) ? [new Types.ObjectId(id)] : [],
+  );
+  const [users, profiles] = await Promise.all([
+    objectIds.length
+      ? Users.find({ _id: { $in: objectIds } }, { projection: { _id: 1, name: 1 } }).toArray()
+      : [],
+    profileIds.length
+      ? Profile.find({ _id: { $in: profileIds } }, { _id: 1, profilePicture: 1 }).lean()
+      : [],
+  ]);
+  const userNameById = new Map(users.map((user) => [user._id.toHexString(), user.name] as const));
+  const profileById = new Map(profiles.map((profile) => [profile._id, profile] as const));
+  const signedPhotos = await signProfilePhotos(
+    profiles.map((profile) => ({ id: profile._id, profilePicture: profile.profilePicture })),
+    storage,
+  );
   return {
-    items: page.map((review) => ({ review: presentReview(review), profileId: review.profileId })),
+    items: page.map((review) => {
+      const profile = profileById.get(review.profileId);
+      const signed = signedPhotos.get(review.profileId);
+      const photoId = profile?.profilePicture?.toHexString();
+      return {
+        review: presentReview(review),
+        profileId: review.profileId,
+        name: userNameById.get(review.profileId),
+        profilePicture: photoId && signed ? { id: photoId, ...signed } : undefined,
+      };
+    }),
     nextCursor: reviews.length > count ? page.at(-1)?._id.toHexString() : undefined,
   };
+}
+
+export async function countPendingReviews() {
+  const pending = await ProfileReview.countDocuments({ status: "pending" });
+  return { pending };
 }
 
 export async function getReviewDetails(id: string, storage: MediaStore) {
@@ -184,9 +221,7 @@ export async function getReviewDetails(id: string, storage: MediaStore) {
       ? signMediaView(storage, profilePictureId, "profile", now)
       : undefined,
     Promise.all(galleryIds.map((image) => signMediaView(storage, image, "gallery", now))),
-    hasVerificationSelfie && selfieId
-      ? signMediaView(storage, selfieId, "selfie", now)
-      : undefined,
+    hasVerificationSelfie && selfieId ? signMediaView(storage, selfieId, "selfie", now) : undefined,
   ]);
   return {
     review: presentReview(review),

@@ -8,8 +8,15 @@ import { cache } from "react";
 import { type OnboardingSnapshot, onboardingPath } from "@/components/onboarding/onboarding-api";
 import { ApiError } from "./member-api";
 
-type PageSession = {
-  user: { id: string; role: Role; status: string };
+export type PageSession = {
+  user: {
+    id: string;
+    role: Role;
+    status: string;
+    name?: string;
+    email?: string;
+    image?: string;
+  };
 };
 
 function isRole(value: unknown): value is Role {
@@ -37,15 +44,32 @@ export const getPageSession = cache(async (): Promise<PageSession | null> => {
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Could not verify your session.");
 
-  const session: { user?: { id?: unknown; role?: unknown; status?: unknown } } | null =
-    await response.json();
+  const session: {
+    user?: {
+      id?: unknown;
+      role?: unknown;
+      status?: unknown;
+      name?: unknown;
+      email?: unknown;
+      image?: unknown;
+    };
+  } | null = await response.json();
   if (session === null) return null;
-  const { id, role } = session.user ?? {};
+  const { id, role, name, email, image } = session.user ?? {};
   const status = session.user?.status ?? "active";
   if (typeof id !== "string" || !id || !isRole(role) || typeof status !== "string") {
     throw new Error("Could not verify your session.");
   }
-  return { user: { id, role, status } };
+  return {
+    user: {
+      id,
+      role,
+      status,
+      ...(typeof name === "string" && name.trim() && { name: name.trim() }),
+      ...(typeof email === "string" && email.trim() && { email: email.trim() }),
+      ...(typeof image === "string" && image.trim() && { image: image.trim() }),
+    },
+  };
 });
 
 export async function requirePageSession() {

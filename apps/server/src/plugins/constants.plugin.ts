@@ -69,6 +69,9 @@ const constants = Object.freeze({
     ...sharedConstants.staff,
     pageSize: 30,
   }),
+  accountModeration: Object.freeze({
+    pageSize: 25,
+  }),
   server: Object.freeze({ readinessTimeoutMs: 2_000 }),
 });
 

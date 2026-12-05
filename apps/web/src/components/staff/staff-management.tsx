@@ -4,8 +4,15 @@ import { type AccountStatus, type StaffRole, staffConstants } from "@dating/cons
 import { UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import {
+  accountStatusBadgeVariant,
+  accountStatusLabels,
+  initialsFor,
+} from "@/components/staff/staff-display";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -19,18 +26,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, jsonMutation, memberApi } from "@/lib/member-api";
-
-const statusLabels = {
-  active: "Active",
-  pending: "Pending review",
-  changes_requested: "Changes requested",
-  approved: "Approved",
-  paused: "Paused",
-  deactivated: "Deactivated",
-  under_review: "Under review",
-  suspended: "Suspended",
-  banned: "Banned",
-} as const satisfies Record<AccountStatus, string>;
 
 export type StaffAccount = {
   id: string;
@@ -114,7 +109,7 @@ function RemoveStaffAccess({
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
@@ -179,98 +174,112 @@ export function StaffManagement({
   }
 
   return (
-    <>
-      <section
-        aria-labelledby="add-staff"
-        className="grid gap-4 rounded-2xl border bg-muted/35 p-4 sm:p-5"
-      >
-        <div>
-          <h2 id="add-staff" className="font-semibold">
-            Add staff
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+    <div className="grid gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle id="add-staff">Add staff</CardTitle>
+          <CardDescription>
             Use an existing member’s Google sign-in email. Their account will switch to staff tools
             for reviewing profiles and chat reports.
-          </p>
-        </div>
-        <form className="grid gap-2" onSubmit={add}>
-          <Label htmlFor="staff-email">Google sign-in email</Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              id="staff-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="off"
-              maxLength={staffConstants.maxEmailLength}
-              required
-              disabled={adding}
-              aria-describedby={error ? "add-staff-error" : undefined}
-            />
-            <Button type="submit" disabled={adding || refreshing}>
-              <UserPlus aria-hidden="true" />
-              {adding ? "Adding…" : "Add staff"}
-            </Button>
-          </div>
-          {error && (
-            <p id="add-staff-error" role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </form>
-      </section>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="grid gap-2" onSubmit={add}>
+            <Label htmlFor="staff-email">Google sign-in email</Label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="staff-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                autoComplete="off"
+                maxLength={staffConstants.maxEmailLength}
+                placeholder="teammate@example.com"
+                required
+                disabled={adding}
+                aria-describedby={error ? "add-staff-error" : undefined}
+              />
+              <Button type="submit" disabled={adding || refreshing}>
+                <UserPlus aria-hidden="true" />
+                {adding ? "Adding…" : "Add staff"}
+              </Button>
+            </div>
+            {error && (
+              <p id="add-staff-error" role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </form>
+        </CardContent>
+      </Card>
 
       <section aria-labelledby="staff-directory" className="grid gap-3">
-        <h2 id="staff-directory" className="text-lg font-semibold">
-          Staff directory
-        </h2>
-        <div role="status" className={notice ? "text-sm text-muted-foreground" : "sr-only"}>
-          {notice}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="staff-directory" className="text-lg font-semibold">
+            Staff directory
+          </h2>
+          <div role="status" className={notice ? "text-sm text-muted-foreground" : "sr-only"}>
+            {notice}
+          </div>
         </div>
         {accounts.length ? (
-          <ul className="divide-y rounded-2xl border">
-            {accounts.map((account) => (
-              <li
-                key={account.id}
-                className="grid gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_12rem_8rem] sm:items-center sm:px-5"
-              >
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="text-sm font-medium">
-                    {account.name || account.email || account.id}
-                    {account.id === adminId && (
-                      <span className="text-muted-foreground"> (you)</span>
-                    )}
-                  </p>
-                  {account.name && account.email && (
-                    <p className="mt-0.5 text-sm text-muted-foreground">{account.email}</p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={account.role === "admin" ? "secondary" : "outline"}>
-                    {account.role === "admin" ? "Admin" : "Staff"}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {statusLabels[account.status]}
-                  </span>
-                </div>
-                {account.role === "staff" && (
-                  <div className="sm:justify-self-end">
-                    <RemoveStaffAccess
-                      account={account}
-                      disabled={adding || refreshing}
-                      onRemoved={(name) => refreshDirectory(`Staff access removed for ${name}.`)}
-                    />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          <Card className="gap-0 py-0">
+            <ul className="divide-y">
+              {accounts.map((account) => {
+                const displayName = account.name || account.email || account.id;
+                return (
+                  <li
+                    key={account.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar size="default">
+                        <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">
+                          {initialsFor(account.name, account.email || account.id)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 wrap-anywhere">
+                        <p className="text-sm font-medium">
+                          {displayName}
+                          {account.id === adminId && (
+                            <span className="text-muted-foreground"> (you)</span>
+                          )}
+                        </p>
+                        {account.name && account.email && (
+                          <p className="mt-0.5 text-xs text-muted-foreground">{account.email}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={account.role === "admin" ? "secondary" : "outline"}>
+                        {account.role === "admin" ? "Admin" : "Staff"}
+                      </Badge>
+                      <Badge variant={accountStatusBadgeVariant(account.status)}>
+                        {accountStatusLabels[account.status]}
+                      </Badge>
+                      {account.role === "staff" && (
+                        <RemoveStaffAccess
+                          account={account}
+                          disabled={adding || refreshing}
+                          onRemoved={(name) =>
+                            refreshDirectory(`Staff access removed for ${name}.`)
+                          }
+                        />
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
         ) : (
-          <p className="rounded-2xl border px-4 py-5 text-sm text-muted-foreground">
-            No staff accounts on this page.
-          </p>
+          <Card>
+            <CardContent className="py-8 text-sm text-muted-foreground">
+              No staff accounts on this page.
+            </CardContent>
+          </Card>
         )}
       </section>
-    </>
+    </div>
   );
 }

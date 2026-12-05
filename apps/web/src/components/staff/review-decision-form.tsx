@@ -4,6 +4,7 @@ import { profileReviewConstants, type ReviewDecisionStatus } from "@dating/const
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, jsonMutation, memberApi } from "@/lib/member-api";
@@ -54,33 +55,45 @@ export function ReviewDecisionForm({ reviewId }: { reviewId: string }) {
   }
 
   return (
-    <form className="grid max-w-xl gap-3 rounded-2xl border p-4 sm:p-5" onSubmit={requestChanges}>
-      <Label htmlFor="review-reason">Reason for requested changes</Label>
-      <Textarea
-        id="review-reason"
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-        maxLength={profileReviewConstants.maxReasonLength}
-        disabled={busy || stale}
-      />
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={busy || stale} onClick={() => void decide("approved")}>
-          Approve profile
-        </Button>
-        <Button type="submit" variant="outline" disabled={busy || stale}>
-          Request changes
-        </Button>
-        {stale && (
-          <Button type="button" variant="ghost" onClick={() => router.refresh()}>
-            Reload review
-          </Button>
-        )}
-      </div>
-    </form>
+    <Card>
+      <CardHeader>
+        <CardTitle>Review decision</CardTitle>
+        <CardDescription>Approve the profile or explain what needs to be updated.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="grid gap-4" onSubmit={requestChanges}>
+          <div className="grid gap-2">
+            <Label htmlFor="review-reason">Reason for requested changes</Label>
+            <Textarea
+              id="review-reason"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={profileReviewConstants.maxReasonLength}
+              placeholder="Required only when requesting changes…"
+              rows={4}
+              disabled={busy || stale}
+            />
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="grid gap-2">
+            <Button type="button" disabled={busy || stale} onClick={() => void decide("approved")}>
+              Approve profile
+            </Button>
+            <Button type="submit" variant="outline" disabled={busy || stale}>
+              Request changes
+            </Button>
+            {stale && (
+              <Button type="button" variant="ghost" onClick={() => router.refresh()}>
+                Reload review
+              </Button>
+            )}
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

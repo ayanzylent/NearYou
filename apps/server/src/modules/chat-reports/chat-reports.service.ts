@@ -1,11 +1,12 @@
-import mongoose, { type Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { ChatConversation, ChatMessage, chatPairKey } from "../../db/models/chat.model.js";
 import { ChatReport, type IChatReport } from "../../db/models/chat-report.model.js";
+import { Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
+import { loadChatMember, matchesDiscoverPreferences } from "../../lib/member-eligibility.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
-import { loadChatMember, matchesDiscoverPreferences } from "../../lib/member-eligibility.js";
 import type { ReportInput } from "./chat-reports.schema.js";
 
 type Report = IChatReport & { _id: Types.ObjectId };
@@ -107,22 +108,54 @@ export async function listChatReports(status: ReportStatus, limit: number, curso
     .lean();
   const page = reports.slice(0, limit);
   const messageIds = page.flatMap(({ messageId }) => (messageId ? [messageId] : []));
-  const messages = messageIds.length
-    ? await ChatMessage.find({ _id: { $in: messageIds } }, { text: 1, createdAt: 1 }).lean()
-    : [];
+  const userIds = [
+    ...new Set(page.flatMap((report) => [report.reporterId, report.reportedUserId])),
+  ];
+  const userObjectIds = userIds.flatMap((id) =>
+    Types.ObjectId.isValid(id) ? [new Types.ObjectId(id)] : [],
+  );
+  const [messages, users] = await Promise.all([
+    messageIds.length
+      ? ChatMessage.find({ _id: { $in: messageIds } }, { text: 1, createdAt: 1 }).lean()
+      : [],
+    userObjectIds.length
+      ? Users.find(
+          { _id: { $in: userObjectIds } },
+          { projection: { _id: 1, name: 1, status: 1 } },
+        ).toArray()
+      : [],
+  ]);
   const evidence = new Map(
     messages.map((message) => [
       message._id.toHexString(),
       { text: message.text, createdAt: message.createdAt.toISOString() },
     ]),
   );
+  const userById = new Map(users.map((user) => [user._id.toHexString(), user] as const));
   return {
-    items: page.map((report) => ({
-      ...presentReport(report),
-      message: report.messageId ? evidence.get(report.messageId.toHexString()) : undefined,
-    })),
+    items: page.map((report) => {
+      const reporter = userById.get(report.reporterId);
+      const target = userById.get(report.reportedUserId);
+      return {
+        ...presentReport(report),
+        reporter: reporter ? { id: report.reporterId, name: reporter.name } : undefined,
+        targetUser: target
+          ? {
+              id: report.reportedUserId,
+              name: target.name,
+              status: target.status ?? "active",
+            }
+          : undefined,
+        message: report.messageId ? evidence.get(report.messageId.toHexString()) : undefined,
+      };
+    }),
     nextCursor: reports.length > limit ? page.at(-1)?._id.toHexString() : undefined,
   };
+}
+
+export async function countOpenReports() {
+  const open = await ChatReport.countDocuments({ status: "open" });
+  return { open };
 }
 
 export async function resolveChatReport(

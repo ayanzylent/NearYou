@@ -28,8 +28,15 @@ export default async function StaffTeamPage({
   });
 
   return (
-    <main className="grid gap-6">
-      <h1 className="text-[2rem]/tight font-semibold tracking-tight">Manage staff</h1>
+    <div className="grid gap-6">
+      <div>
+        <h1 className="text-[1.75rem]/tight font-semibold tracking-tight sm:text-[2rem]">
+          Manage staff
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Grant or revoke moderation tool access for verified Google accounts.
+        </p>
+      </div>
       <StaffManagement key={cursor ?? "first"} accounts={items} adminId={user.id} />
       {(cursor || nextCursor) && (
         <nav aria-label="Staff directory pages" className="flex flex-wrap gap-3">
@@ -49,6 +56,6 @@ export default async function StaffTeamPage({
           )}
         </nav>
       )}
-    </main>
+    </div>
   );
 }

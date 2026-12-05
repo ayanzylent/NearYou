@@ -4,11 +4,81 @@ import { Profile } from "../../db/models/profile.model.js";
 import { ProfileReview } from "../../db/models/profile-review.model.js";
 import { Users } from "../../db/models/user.model.js";
 import { ApiError } from "../../lib/http.js";
+import { signProfilePhotos } from "../../lib/member-eligibility.js";
+import type { MediaStore } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants, Role } from "../../plugins/constants.plugin.js";
 import { closeChatForRemovedAccount } from "../chat/chat.service.js";
 import { readMemberReviewStatus } from "../profile-review/profile-review.service.js";
-import type { StatusAction } from "./account-moderation.schema.js";
+import type { StatusAction, UserListQuery } from "./account-moderation.schema.js";
+
+export async function listModeratedUsers(
+  query: UserListQuery,
+  pageSize: number,
+  storage: MediaStore,
+) {
+  type UserFilter = NonNullable<Parameters<typeof Users.find>[0]>;
+  const andClauses: UserFilter[] = [{ role: "member" }];
+  if (query.status === "active") {
+    andClauses.push({ $or: [{ status: "active" }, { status: { $exists: false } }] });
+  } else if (query.status) {
+    andClauses.push({ status: query.status });
+  }
+  const trimmedQ = query.q?.trim();
+  if (trimmedQ) {
+    if (Types.ObjectId.isValid(trimmedQ) && /^[a-f0-9]{24}$/i.test(trimmedQ)) {
+      andClauses.push({ _id: new Types.ObjectId(trimmedQ) });
+    } else {
+      const escaped = trimmedQ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      andClauses.push({
+        $or: [
+          { name: { $regex: escaped, $options: "i" } },
+          { email: { $regex: escaped, $options: "i" } },
+        ],
+      });
+    }
+  }
+  if (query.cursor) {
+    andClauses.push({ _id: { $lt: new Types.ObjectId(query.cursor) } });
+  }
+
+  const filter: UserFilter = andClauses.length > 1 ? { $and: andClauses } : { role: "member" };
+  const accounts = await Users.find(filter, {
+    projection: { _id: 1, name: 1, email: 1, status: 1, updatedAt: 1 },
+  })
+    .sort({ _id: -1 })
+    .limit(pageSize + 1)
+    .toArray();
+
+  const page = accounts.slice(0, pageSize);
+  const pageIds = page.map((account) => account._id.toHexString());
+  const profiles = pageIds.length
+    ? await Profile.find({ _id: { $in: pageIds } }, { _id: 1, profilePicture: 1 }).lean()
+    : [];
+  const photos = await signProfilePhotos(
+    profiles.map((profile) => ({ id: profile._id, profilePicture: profile.profilePicture })),
+    storage,
+  );
+
+  const items = page.map((account) => {
+    const id = account._id.toHexString();
+    const photo = photos.get(id);
+    return {
+      id,
+      name: account.name,
+      email: account.email ?? "",
+      status: account.status ?? "active",
+      updatedAt: account.updatedAt?.toISOString(),
+      photoUrl: photo?.url,
+      photoExpiresAt: photo?.expiresAt,
+    };
+  });
+
+  return {
+    items,
+    nextCursor: accounts.length > pageSize ? items.at(-1)?.id : undefined,
+  };
+}
 
 export async function changeAccountStatus(
   id: string,

@@ -25,3 +25,7 @@ export function createReportListQuery(statuses: Constants["chatReports"]["status
     { additionalProperties: false },
   );
 }
+
+export const openCountResponse = Type.Object({
+  open: Type.Integer({ minimum: 0 }),
+});

@@ -8,10 +8,18 @@ export function createProfileReviewSchemas({
   profileReview,
 }: Pick<Constants, "profile" | "profileReview">) {
   const reviewSummary = createReviewSummary(profileReview);
-  const queueItem = Type.Object({ review: reviewSummary, profileId: objectId });
+  const queueItem = Type.Object({
+    review: reviewSummary,
+    profileId: objectId,
+    name: Type.Optional(Type.String()),
+    profilePicture: Type.Optional(mediaViewSchema),
+  });
   const queueResponse = Type.Object({
     items: Type.Array(queueItem),
     nextCursor: Type.Optional(objectId),
+  });
+  const pendingCountResponse = Type.Object({
+    pending: Type.Integer({ minimum: 0 }),
   });
   const detailsResponse = Type.Object({
     review: reviewSummary,
@@ -31,7 +39,7 @@ export function createProfileReviewSchemas({
     },
     { additionalProperties: false },
   );
-  return { queueResponse, detailsResponse, decisionBody, reviewSummary };
+  return { queueResponse, pendingCountResponse, detailsResponse, decisionBody, reviewSummary };
 }
 
 export type ReviewDecision = Static<ReturnType<typeof createProfileReviewSchemas>["decisionBody"]>;

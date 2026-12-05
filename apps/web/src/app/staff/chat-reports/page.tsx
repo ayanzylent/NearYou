@@ -5,6 +5,6 @@ import { requireStaffPage } from "@/lib/auth-server";
 export const metadata: Metadata = { title: "Chat reports" };
 
 export default async function ChatReportsPage() {
-  await requireStaffPage();
-  return <ChatReportsView />;
+  const { user } = await requireStaffPage();
+  return <ChatReportsView userRole={user.role} />;
 }

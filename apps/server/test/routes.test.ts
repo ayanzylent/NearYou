@@ -98,6 +98,8 @@ test("decoupled module routes resolve at dedicated prefixes and reject legacy ne
     ["GET", "/api/v1/admin/reviews/bad", `${validObjectId}:staff:active`],
     ["GET", "/api/v1/admin/chat-reports?status=bad", `${validObjectId}:staff:active`],
     ["POST", "/api/v1/admin/staff", `${validObjectId}:admin:active`, {}],
+    ["GET", "/api/v1/admin/users?status=bad", `${validObjectId}:admin:active`],
+    ["GET", "/api/v1/admin/users?limit=99", `${validObjectId}:admin:active`],
     ["PATCH", `/api/v1/admin/users/${validObjectId}/status`, `${validObjectId}:admin:active`, {}],
   ] as const;
 
@@ -174,6 +176,13 @@ test("encapsulated module guards enforce authentication, roles, and account stat
     ["GET", "/api/v1/chat/access", `${validObjectId}:member:pending`, 403, "ACCOUNT_RESTRICTED"],
     ["POST", "/api/v1/reports", `${validObjectId}:member:active`, 403, "ACCOUNT_RESTRICTED"],
     ["GET", "/api/v1/admin/reviews", `${validObjectId}:member:approved`, 403, "ROLE_FORBIDDEN"],
+    [
+      "GET",
+      "/api/v1/admin/reviews/count",
+      `${validObjectId}:member:approved`,
+      403,
+      "ROLE_FORBIDDEN",
+    ],
     ["GET", "/api/v1/admin/reviews", `${validObjectId}:staff:suspended`, 403, "ACCOUNT_RESTRICTED"],
     [
       "GET",
@@ -182,7 +191,16 @@ test("encapsulated module guards enforce authentication, roles, and account stat
       403,
       "ROLE_FORBIDDEN",
     ],
+    [
+      "GET",
+      "/api/v1/admin/chat-reports/count",
+      `${validObjectId}:member:approved`,
+      403,
+      "ROLE_FORBIDDEN",
+    ],
     ["GET", "/api/v1/admin/staff", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    ["GET", "/api/v1/admin/users", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    ["GET", "/api/v1/admin/users", `${validObjectId}:admin:suspended`, 403, "ACCOUNT_RESTRICTED"],
     [
       "PATCH",
       `/api/v1/admin/users/${validObjectId}/status`,

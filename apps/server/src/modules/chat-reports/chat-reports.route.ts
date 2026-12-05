@@ -1,13 +1,18 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsync } from "fastify";
 import { addAuthGuards } from "../../middleware/permissions.middleware.js";
-import { idParams } from "../../schemas/http.js";
+import { idParams, response } from "../../schemas/http.js";
 import {
   listChatReportsForStaff,
+  openChatReportCount,
   resolveChatReportForStaff,
   submitChatReport,
 } from "./chat-reports.controller.js";
-import { createReportBody, createReportListQuery } from "./chat-reports.schema.js";
+import {
+  createReportBody,
+  createReportListQuery,
+  openCountResponse,
+} from "./chat-reports.schema.js";
 
 export const memberReportRoutes: FastifyPluginAsync = async (app) => {
   addAuthGuards(app, ["member"], ["approved"]);
@@ -32,6 +37,11 @@ export const chatReportRoutes: FastifyPluginAsync = async (app) => {
     "/",
     { prefixTrailingSlash: "no-slash", schema: { tags, querystring: reportListQuery } },
     listChatReportsForStaff,
+  );
+  router.get(
+    "/count",
+    { schema: { tags, response: response(openCountResponse) } },
+    openChatReportCount,
   );
   router.patch("/:id", { schema: { tags, params: idParams } }, resolveChatReportForStaff);
 };
