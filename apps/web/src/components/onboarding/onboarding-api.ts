@@ -50,34 +50,46 @@ export type OnboardingSnapshot =
 
 export type ActiveSnapshot = Exclude<OnboardingSnapshot, { nextStep: "restricted" }>;
 
-export type PhotoUploadSlot = MediaKind;
+export type PhotoUploadKind = MediaKind;
 export type PhotoContentType = ImageContentType;
 
-type PhotoUploadRequest = {
+export type MediaUploadDescriptor = {
   requestId: string;
-  slot: PhotoUploadSlot;
-  replace?: string;
+  kind: PhotoUploadKind;
   contentType: PhotoContentType;
   sizeBytes: number;
 };
 
-export type PhotoUploadReservation = {
+export type MediaUploadReservation = {
+  requestId: string;
   uploadId: string;
   putUrl: string;
   headers: Record<string, string>;
   uploadExpiredAt: string;
 };
 
-type PhotoUploadCompletion = {
-  state: "attached";
-  assetId: string;
-  committedRevision: number;
-  snapshot: OnboardingSnapshot;
-};
+export type MediaCompletionItem =
+  | {
+      uploadId: string;
+      kind: PhotoUploadKind;
+      state: "ready" | "attached";
+      view: MediaView;
+    }
+  | {
+      uploadId: string;
+      kind: PhotoUploadKind;
+      state: "failed";
+      code: string;
+    };
 
 type DetailsInput = Omit<DatingDetails, "relationshipIntention"> & {
   dateOfBirth: string;
   relationshipIntention?: Intention | null;
+};
+
+type PhotosInput = {
+  profilePicture: string;
+  media: string[];
 };
 
 export const onboardingPath = "onboarding";
@@ -97,32 +109,31 @@ export function saveOnboardingDetails(revision: number, details: DetailsInput) {
   return onboardingMutation("details", revision, jsonMutation("PUT", details));
 }
 
-export function saveOnboardingGallery(revision: number, media: string[]) {
-  return onboardingMutation("gallery", revision, jsonMutation("PUT", { media }));
+export function saveOnboardingPhotos(revision: number, photos: PhotosInput) {
+  return onboardingMutation("photos", revision, jsonMutation("PUT", photos));
 }
 
-export function reservePhotoUpload(
-  revision: number,
-  request: PhotoUploadRequest,
-  signal: AbortSignal,
-) {
-  return memberApi<PhotoUploadReservation>(
-    `${mediaPath}/uploads`,
-    revisionRequest(revision, { ...jsonMutation("POST", request), signal }),
-  );
+export function reserveMediaUploads(uploads: MediaUploadDescriptor[], signal: AbortSignal) {
+  return memberApi<{ uploads: MediaUploadReservation[] }>(`${mediaPath}/uploads`, {
+    ...jsonMutation("POST", { uploads }),
+    signal,
+  });
 }
 
-export function completePhotoUpload(revision: number, uploadId: string, signal: AbortSignal) {
-  return memberApi<PhotoUploadCompletion>(
-    `${mediaPath}/uploads/${encodeURIComponent(uploadId)}/complete`,
-    revisionRequest(revision, { ...jsonMutation("POST", {}), signal }),
-  );
+export function completeMediaUploads(uploadIds: string[], signal: AbortSignal) {
+  return memberApi<{ items: MediaCompletionItem[] }>(`${mediaPath}/uploads/complete`, {
+    ...jsonMutation("POST", { uploadIds }),
+    signal,
+  });
 }
 
-export function submitOnboarding(revision: number) {
+export function submitOnboarding(revision: number, verificationSelfieId?: string) {
   return memberApi<Review>(
     `${onboardingPath}/submit`,
-    revisionRequest(revision, { method: "POST" }),
+    revisionRequest(
+      revision,
+      jsonMutation("POST", verificationSelfieId ? { verificationSelfieId } : {}),
+    ),
   );
 }
 

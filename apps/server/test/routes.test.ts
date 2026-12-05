@@ -68,6 +68,8 @@ test("decoupled module routes resolve at dedicated prefixes and reject legacy ne
     ["POST", "/api/v1/user/onboarding/media/uploads"],
     ["GET", `/api/v1/user/onboarding/media/${validObjectId}`],
     ["GET", `/api/v1/onboarding/media/${validObjectId}`],
+    ["POST", `/api/v1/media/uploads/${validObjectId}/complete`],
+    ["PUT", "/api/v1/onboarding/gallery"],
     ["GET", "/api/v1/user/chat/access"],
     ["GET", "/api/v1/user/chat/discover"],
     ["GET", `/api/v1/user/chat/discover/${validObjectId}/photo`],
@@ -80,20 +82,16 @@ test("decoupled module routes resolve at dedicated prefixes and reject legacy ne
     const response = await app.inject({
       method,
       url,
-      headers: headersFor(`${validObjectId}:member:approved`, method === "POST"),
-      ...(method === "POST" && { payload: {} }),
+      headers: headersFor(`${validObjectId}:member:approved`, method !== "GET"),
+      ...(method !== "GET" && { payload: {} }),
     });
     assert.equal(response.statusCode, 404, `${method} ${url} should return 404`);
   }
 
   const mountedChecks = [
     ["POST", "/api/v1/media/uploads", `${validObjectId}:member:active`, {}],
-    [
-      "POST",
-      `/api/v1/media/uploads/${validObjectId}/complete`,
-      `${validObjectId}:member:active`,
-      { bad: true },
-    ],
+    ["POST", "/api/v1/media/uploads/complete", `${validObjectId}:member:active`, {}],
+    ["PUT", "/api/v1/onboarding/photos", `${validObjectId}:member:active`, {}],
     ["GET", "/api/v1/discover?cursor=!", `${validObjectId}:member:approved`],
     ["POST", "/api/v1/reports", `${validObjectId}:member:approved`, {}],
     ["GET", "/api/v1/admin/reviews?cursor=bad", `${validObjectId}:staff:active`],
@@ -126,10 +124,40 @@ test("encapsulated module guards enforce authentication, roles, and account stat
   const cases = [
     ["POST", "/api/v1/media/uploads", undefined, 401, "SIGN_IN_REQUIRED"],
     ["POST", "/api/v1/media/uploads", `${validObjectId}:staff:active`, 403, "ROLE_FORBIDDEN"],
+    ["POST", "/api/v1/media/uploads", `${validObjectId}:member:pending`, 403, "ACCOUNT_RESTRICTED"],
+    [
+      "POST",
+      "/api/v1/media/uploads",
+      `${validObjectId}:member:approved`,
+      403,
+      "ACCOUNT_RESTRICTED",
+    ],
     [
       "POST",
       "/api/v1/media/uploads",
       `${validObjectId}:member:suspended`,
+      403,
+      "ACCOUNT_RESTRICTED",
+    ],
+    ["POST", "/api/v1/media/uploads/complete", undefined, 401, "SIGN_IN_REQUIRED"],
+    [
+      "POST",
+      "/api/v1/media/uploads/complete",
+      `${validObjectId}:staff:active`,
+      403,
+      "ROLE_FORBIDDEN",
+    ],
+    [
+      "POST",
+      "/api/v1/media/uploads/complete",
+      `${validObjectId}:member:pending`,
+      403,
+      "ACCOUNT_RESTRICTED",
+    ],
+    [
+      "POST",
+      "/api/v1/media/uploads/complete",
+      `${validObjectId}:member:approved`,
       403,
       "ACCOUNT_RESTRICTED",
     ],
@@ -206,10 +234,20 @@ test("server modules follow 4-file feature layout and decouple discovery and med
     path.join(modulesDir, "chat-reports/chat-reports.service.ts"),
     "utf8",
   );
+  const mediaRoute = readFileSync(path.join(modulesDir, "media/media.route.ts"), "utf8");
   const mediaController = readFileSync(path.join(modulesDir, "media/media.controller.ts"), "utf8");
+  const mediaService = readFileSync(path.join(modulesDir, "media/media.service.ts"), "utf8");
+  const onboardingService = readFileSync(
+    path.join(modulesDir, "onboarding/onboarding.service.ts"),
+    "utf8",
+  );
   const httpLib = readFileSync(path.resolve(modulesDir, "../lib/http.ts"), "utf8");
   assert.equal(chatService.includes("discovery.service"), false);
   assert.equal(reportsService.includes("discovery.service"), false);
-  assert.equal(mediaController.includes("onboarding.service"), false);
+  assert.equal(mediaRoute.includes("onboarding"), false);
+  assert.equal(mediaController.includes("onboarding"), false);
+  assert.equal(mediaService.includes("onboarding"), false);
+  assert.equal(onboardingService.includes("loadUploadDraft"), false);
+  assert.equal(onboardingService.includes("attachUpload"), false);
   assert.equal(httpLib.includes("sendPrivateImage"), false);
 });

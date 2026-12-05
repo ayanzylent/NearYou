@@ -5,17 +5,16 @@ import { response, revisionHeaders, revisionWriteDocs } from "../../schemas/http
 import {
   getOnboardingSnapshot,
   saveOnboardingDetails,
+  saveOnboardingPhotos,
   submitOnboardingProfile,
-  updateOnboardingGallery,
 } from "./onboarding.controller.js";
 import { createOnboardingSchemas } from "./onboarding.schema.js";
 
 const tags = ["Onboarding"];
 
 export const onboardingRoutes: FastifyPluginAsync = async (app) => {
-  const { detailsBody, galleryBody, onboardingSnapshot, reviewSummary } = createOnboardingSchemas(
-    app.constants,
-  );
+  const { detailsBody, photosBody, submitBody, onboardingSnapshot, reviewSummary } =
+    createOnboardingSchemas(app.constants);
   const snapshotResponse = response(onboardingSnapshot);
 
   await app.register(async (snapshot) => {
@@ -30,7 +29,11 @@ export const onboardingRoutes: FastifyPluginAsync = async (app) => {
     );
   });
   await app.register(async (activeMember) => {
-    addAuthGuards(activeMember, ["member"], activeMember.constants.account.unrestrictedMemberStates);
+    addAuthGuards(
+      activeMember,
+      ["member"],
+      activeMember.constants.account.unrestrictedMemberStates,
+    );
     const drafts = activeMember.withTypeProvider<TypeBoxTypeProvider>();
     drafts.put(
       "/details",
@@ -41,18 +44,26 @@ export const onboardingRoutes: FastifyPluginAsync = async (app) => {
       saveOnboardingDetails,
     );
     drafts.put(
-      "/gallery",
+      "/photos",
       {
         config: revisionWriteDocs,
-        schema: { tags, headers: revisionHeaders, body: galleryBody, response: snapshotResponse },
+        schema: { tags, headers: revisionHeaders, body: photosBody, response: snapshotResponse },
       },
-      updateOnboardingGallery,
+      saveOnboardingPhotos,
     );
     drafts.post(
       "/submit",
       {
         config: revisionWriteDocs,
-        schema: { tags, headers: revisionHeaders, response: response(reviewSummary) },
+        preValidation: async (request) => {
+          request.body ??= {};
+        },
+        schema: {
+          tags,
+          headers: revisionHeaders,
+          body: submitBody,
+          response: response(reviewSummary),
+        },
       },
       submitOnboardingProfile,
     );

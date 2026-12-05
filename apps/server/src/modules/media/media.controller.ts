@@ -1,45 +1,29 @@
-import type { Static } from "@fastify/type-provider-typebox";
 import type { FastifyRequest } from "fastify";
-import { expectedRevision, ok } from "../../lib/http.js";
+import { ok } from "../../lib/http.js";
 import { authenticatedUserId } from "../../middleware/auth.middleware.js";
-import type { revisionHeaders } from "../../schemas/http.js";
-import type { ReserveUploadInput, uploadIdParams } from "./media.schema.js";
-import { completeMediaUpload, reserveMediaUpload } from "./media.service.js";
+import type { CompleteUploadsInput, ReserveUploadsInput } from "./media.schema.js";
+import { completeMediaUploads, reserveMediaUploads } from "./media.service.js";
 
-type RevisionHeaders = Static<typeof revisionHeaders>;
-
-export async function reserveUpload(
-  request: FastifyRequest<{ Headers: RevisionHeaders; Body: ReserveUploadInput }>,
-) {
+export async function reserveUploads(request: FastifyRequest<{ Body: ReserveUploadsInput }>) {
   const ownerId = authenticatedUserId(request);
-  const revision = expectedRevision(request.headers["if-match"]);
-  const reservation = await reserveMediaUpload(
+  const reservation = await reserveMediaUploads(
     ownerId,
-    revision,
     request.body,
     request.server.mediaStore,
     request.server.env.R2_UPLOADS_ENABLED,
     request.server.constants,
   );
-  if (reservation.created) {
-    request.log.info({ uploadId: reservation.data.uploadId }, "Media upload reserved");
+  if (reservation.createdCount > 0) {
+    request.log.info({ count: reservation.createdCount }, "Media uploads reserved");
   }
-  return ok(reservation.data);
+  return ok({ uploads: reservation.uploads });
 }
 
-export async function completeUpload(
-  request: FastifyRequest<{
-    Headers: RevisionHeaders;
-    Params: Static<typeof uploadIdParams>;
-  }>,
-) {
+export async function completeUploads(request: FastifyRequest<{ Body: CompleteUploadsInput }>) {
   const ownerId = authenticatedUserId(request);
-  const revision = expectedRevision(request.headers["if-match"]);
-  const { uploadId } = request.params;
-  const result = await completeMediaUpload(
+  const result = await completeMediaUploads(
     ownerId,
-    revision,
-    uploadId,
+    request.body.uploadIds,
     request.server.mediaStore,
     request.log,
     request.server.constants,

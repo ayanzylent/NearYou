@@ -129,7 +129,7 @@ export async function removeAccount(userId: string, now: Date) {
       { session },
     );
     await MediaAsset.updateMany(
-      { ownerId: normalizedId, state: { $in: ["attached", "delete_pending"] } },
+      { ownerId: normalizedId, state: { $in: ["ready", "attached", "delete_pending"] } },
       { $set: { state: "delete_pending", deleteAfter: now } },
       { session },
     );

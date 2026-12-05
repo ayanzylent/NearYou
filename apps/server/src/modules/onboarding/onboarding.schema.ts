@@ -28,7 +28,14 @@ export function createOnboardingSchemas({
     },
     { additionalProperties: false },
   );
-  const galleryBody = Type.Object({ media: gallery }, { additionalProperties: false });
+  const photosBody = Type.Object(
+    { profilePicture: objectId, media: gallery },
+    { additionalProperties: false },
+  );
+  const submitBody = Type.Object(
+    { verificationSelfieId: Type.Optional(objectId) },
+    { additionalProperties: false },
+  );
   const onboardingSnapshot = Type.Object({
     status: Type.Enum(account.accountStates),
     revision: Type.Optional(Type.Integer()),
@@ -46,10 +53,11 @@ export function createOnboardingSchemas({
     hasVerificationSelfie: Type.Optional(Type.Boolean()),
     review: Type.Optional(reviewSummary),
   });
-  return { detailsBody, galleryBody, onboardingSnapshot, reviewSummary };
+  return { detailsBody, photosBody, submitBody, onboardingSnapshot, reviewSummary };
 }
 
 type OnboardingSchemas = ReturnType<typeof createOnboardingSchemas>;
 export type DetailsInput = Static<OnboardingSchemas["detailsBody"]>;
-export type GalleryInput = Static<OnboardingSchemas["galleryBody"]>;
+export type PhotosInput = Static<OnboardingSchemas["photosBody"]>;
+export type SubmitInput = Static<OnboardingSchemas["submitBody"]>;
 export type OnboardingStep = Static<OnboardingSchemas["onboardingSnapshot"]>["nextStep"];

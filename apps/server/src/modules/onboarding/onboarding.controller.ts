@@ -3,8 +3,8 @@ import type { FastifyRequest } from "fastify";
 import { expectedRevision, ok } from "../../lib/http.js";
 import { authenticatedUserId } from "../../middleware/auth.middleware.js";
 import type { revisionHeaders } from "../../schemas/http.js";
-import type { DetailsInput, GalleryInput } from "./onboarding.schema.js";
-import { getSnapshot, saveDetails, submitProfile, updateGallery } from "./onboarding.service.js";
+import type { DetailsInput, PhotosInput, SubmitInput } from "./onboarding.schema.js";
+import { getSnapshot, saveDetails, savePhotos, submitProfile } from "./onboarding.service.js";
 
 type RevisionHeaders = Static<typeof revisionHeaders>;
 
@@ -29,16 +29,16 @@ export async function saveOnboardingDetails(
   );
 }
 
-export async function updateOnboardingGallery(
-  request: FastifyRequest<{ Headers: RevisionHeaders; Body: GalleryInput }>,
+export async function saveOnboardingPhotos(
+  request: FastifyRequest<{ Headers: RevisionHeaders; Body: PhotosInput }>,
 ) {
   const ownerId = authenticatedUserId(request);
   const revision = expectedRevision(request.headers["if-match"]);
   return ok(
-    await updateGallery(
+    await savePhotos(
       ownerId,
       revision,
-      request.body.media,
+      request.body,
       request.server.mediaStore,
       request.server.constants,
     ),
@@ -46,9 +46,16 @@ export async function updateOnboardingGallery(
 }
 
 export async function submitOnboardingProfile(
-  request: FastifyRequest<{ Headers: RevisionHeaders }>,
+  request: FastifyRequest<{ Headers: RevisionHeaders; Body?: SubmitInput }>,
 ) {
   const ownerId = authenticatedUserId(request);
   const revision = expectedRevision(request.headers["if-match"]);
-  return ok(await submitProfile(ownerId, revision, request.server.constants));
+  return ok(
+    await submitProfile(
+      ownerId,
+      revision,
+      request.server.constants,
+      request.body?.verificationSelfieId,
+    ),
+  );
 }

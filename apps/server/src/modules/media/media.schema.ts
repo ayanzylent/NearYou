@@ -1,33 +1,71 @@
-import { type Static, type TSchema, Type } from "@fastify/type-provider-typebox";
+import { type Static, Type } from "@fastify/type-provider-typebox";
 import type { Constants } from "../../plugins/constants.plugin.js";
-import { isoDate, objectId } from "../../schemas/http.js";
+import { isoDate, mediaViewSchema, objectId } from "../../schemas/http.js";
 
-export const uploadIdParams = Type.Object({ uploadId: objectId });
-export function createReserveUploadBody(media: Constants["media"]) {
-  return Type.Object(
+export function createReserveUploadsBody(media: Constants["media"]) {
+  const uploadDescriptor = Type.Object(
     {
       requestId: Type.String({ format: "uuid" }),
-      slot: Type.Enum(media.mediaKinds),
-      replace: Type.Optional(objectId),
+      kind: Type.Enum(media.mediaKinds),
       contentType: Type.Enum(media.imageContentTypes),
       sizeBytes: Type.Integer({ minimum: 1 }),
     },
     { additionalProperties: false },
   );
+  return Type.Object(
+    {
+      uploads: Type.Array(uploadDescriptor, {
+        minItems: 1,
+        maxItems: media.maxBatchUploadCount,
+      }),
+    },
+    { additionalProperties: false },
+  );
 }
-export type ReserveUploadInput = Static<ReturnType<typeof createReserveUploadBody>>;
-export const completeUploadBody = Type.Object({}, { additionalProperties: false });
-export const uploadReservation = Type.Object({
-  uploadId: objectId,
-  putUrl: Type.String(),
-  headers: Type.Record(Type.String(), Type.String()),
-  uploadExpiredAt: isoDate,
+
+export type ReserveUploadsInput = Static<ReturnType<typeof createReserveUploadsBody>>;
+
+export const reserveUploadsResponse = Type.Object({
+  uploads: Type.Array(
+    Type.Object({
+      requestId: Type.String({ format: "uuid" }),
+      uploadId: objectId,
+      putUrl: Type.String(),
+      headers: Type.Record(Type.String(), Type.String()),
+      uploadExpiredAt: isoDate,
+    }),
+  ),
 });
-export function createUploadAttachment<T extends TSchema>(snapshot: T) {
+
+export function createCompleteUploadsBody(media: Constants["media"]) {
+  return Type.Object(
+    {
+      uploadIds: Type.Array(objectId, {
+        minItems: 1,
+        maxItems: media.maxBatchUploadCount,
+        uniqueItems: true,
+      }),
+    },
+    { additionalProperties: false },
+  );
+}
+
+export type CompleteUploadsInput = Static<ReturnType<typeof createCompleteUploadsBody>>;
+
+export function createCompleteUploadsResponse(media: Constants["media"]) {
+  const completedItem = Type.Object({
+    uploadId: objectId,
+    kind: Type.Enum(media.mediaKinds),
+    state: Type.Union([Type.Literal("ready"), Type.Literal("attached")]),
+    view: mediaViewSchema,
+  });
+  const failedItem = Type.Object({
+    uploadId: objectId,
+    kind: Type.Enum(media.mediaKinds),
+    state: Type.Literal("failed"),
+    code: Type.String(),
+  });
   return Type.Object({
-    state: Type.Literal("attached"),
-    assetId: objectId,
-    committedRevision: Type.Integer(),
-    snapshot,
+    items: Type.Array(Type.Union([completedItem, failedItem])),
   });
 }

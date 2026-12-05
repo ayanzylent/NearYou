@@ -20,6 +20,14 @@ export async function cleanMedia(
     { $set: { state: "expired" } },
   );
 
+  await MediaAsset.updateMany(
+    {
+      state: "ready",
+      deleteAfter: { $lte: now },
+    },
+    { $set: { state: "delete_pending" } },
+  );
+
   const expiredAttached = await MediaAsset.find({
     state: "attached",
     deleteAfter: { $lte: now },

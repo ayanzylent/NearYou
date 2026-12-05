@@ -11,9 +11,8 @@ import {
   type ActiveSnapshot,
   loadOnboarding,
   type OnboardingSnapshot,
-  type PhotoUploadSlot,
   saveOnboardingDetails,
-  saveOnboardingGallery,
+  saveOnboardingPhotos,
   submitOnboarding,
 } from "./onboarding-api";
 import { type ProfileStep, profileSteps } from "./onboarding-config";
@@ -22,7 +21,12 @@ import { DetailsFields, PreferenceFields, RequiredMark } from "./onboarding-fiel
 import { maxImageMiB } from "./onboarding-image";
 import { PhotoFields } from "./onboarding-media";
 import { SelfieFields } from "./onboarding-selfie";
-import { createPhotoUpload, type PhotoUploadPhase } from "./onboarding-upload";
+import {
+  type CachedUploadState,
+  type PendingUploadItem,
+  type PhotoUploadPhase,
+  runMediaUploadBatch,
+} from "./onboarding-upload";
 
 const descriptions: Record<ProfileStep, string> = {
   details: "Start with the basics so we can set up your profile.",
@@ -49,6 +53,7 @@ function describeProblem(problem: unknown): SaveProblem {
       case "STALE_REVISION":
       case "PROFILE_LOCKED":
       case "PROFILE_INCOMPLETE":
+      case "INVALID_MEDIA":
         return staleDraft;
       case "INVALID_BIRTH_DATE":
       case "ADULT_REQUIRED":
@@ -67,6 +72,8 @@ function describeProblem(problem: unknown): SaveProblem {
         return { message: "Couldn’t upload the photo. Try again." };
       case "UPLOAD_EXPIRED":
         return { message: "The photo upload expired. Try again." };
+      case "UPLOAD_LIMIT_REACHED":
+        return { message: "Too many pending photo uploads. Wait a moment and try again." };
       case "UPLOADS_DISABLED":
         return { message: "Photo uploads are temporarily unavailable. Try again later." };
     }
@@ -96,7 +103,7 @@ export function OnboardingView({
   const saved = useRef(initialSnapshot);
   const form = useRef<HTMLFormElement>(null);
   const focusHeading = useRef(false);
-  const uploadAttempt = useRef<ReturnType<typeof createPhotoUpload> | undefined>(undefined);
+  const uploadCache = useRef(new WeakMap<File, CachedUploadState>());
   const uploadOperation = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
@@ -107,18 +114,6 @@ export function OnboardingView({
       abortUpload();
     };
   }, []);
-
-  useEffect(() => {
-    const attempt = uploadAttempt.current;
-    if (
-      attempt &&
-      draft.profilePicture?.file !== attempt.file &&
-      draft.verificationSelfie?.file !== attempt.file &&
-      !draft.media.some((photo) => photo.file === attempt.file)
-    ) {
-      uploadAttempt.current = undefined;
-    }
-  }, [draft.profilePicture, draft.verificationSelfie, draft.media]);
 
   const markPhotoValidation = useCallback((active: boolean) => {
     setPhotosChecking((count) => count + (active ? 1 : -1));
@@ -154,30 +149,21 @@ export function OnboardingView({
     return next;
   }
 
-  async function uploadPhoto(slot: PhotoUploadSlot, file: File, replace?: string) {
-    const revision = saved.current.revision;
-    let attempt = uploadAttempt.current;
-    if (
-      attempt?.file !== file ||
-      attempt.revision !== revision ||
-      attempt.slot !== slot ||
-      attempt.replace !== replace
-    ) {
-      attempt = createPhotoUpload(revision, slot, file, replace);
-      uploadAttempt.current = attempt;
-    }
-
+  async function uploadBatch(
+    items: PendingUploadItem[],
+    onItemReady: (key: string, view: NonNullable<ActiveSnapshot["profilePicture"]>) => void,
+  ) {
+    if (!items.length) return;
     const controller = new AbortController();
     uploadOperation.current = controller;
     try {
-      const next = await acceptMutation(
-        attempt.run(controller.signal, setUploadPhase).then(({ committedRevision, snapshot }) => {
-          if (committedRevision !== revision + 1) throw new ApiError(412, "STALE_REVISION");
-          return snapshot;
-        }),
+      await runMediaUploadBatch(
+        items,
+        uploadCache.current,
+        controller.signal,
+        setUploadPhase,
+        onItemReady,
       );
-      uploadAttempt.current = undefined;
-      return next;
     } finally {
       uploadOperation.current = undefined;
       setUploadPhase(undefined);
@@ -185,31 +171,58 @@ export function OnboardingView({
   }
 
   async function savePhotos() {
-    if (draft.profilePicture?.file) {
-      const next = await uploadPhoto("profile", draft.profilePicture.file);
-      if (!next.profilePicture) throw new ApiError(412, "STALE_REVISION");
-      update({ profilePicture: savedPhoto(next.profilePicture) });
+    if (!draft.profilePicture) return;
+    const pending: PendingUploadItem[] = [];
+    let profilePictureId = draft.profilePicture.savedId;
+    if (draft.profilePicture.file) {
+      pending.push({ key: "profile", kind: "profile", file: draft.profilePicture.file });
     }
 
-    const wanted = new Set(draft.media.map((photo) => photo.savedId));
-    const retained = saved.current.media.map(({ id }) => id).filter((id) => wanted.has(id));
-    if (retained.length < saved.current.media.length) {
-      await acceptMutation(saveOnboardingGallery(saved.current.revision, retained));
-    }
-
+    const galleryIds = new Map<string, string>();
     for (const photo of draft.media) {
-      if (!photo.file) continue;
-      const previousIds = saved.current.media.map(({ id }) => id);
-      const index = photo.savedId ? previousIds.indexOf(photo.savedId) : previousIds.length;
-      const next = await uploadPhoto("gallery", photo.file, photo.savedId);
-      const savedMedia = next.media[index];
-      if (!savedMedia || previousIds.includes(savedMedia.id)) {
-        throw new ApiError(412, "STALE_REVISION");
+      if (photo.file) {
+        pending.push({ key: photo.id, kind: "gallery", file: photo.file });
+      } else if (photo.savedId) {
+        galleryIds.set(photo.id, photo.savedId);
       }
-      update((current) => ({
-        media: current.media.map((entry) => (entry.id === photo.id ? savedPhoto(savedMedia) : entry)),
-      }));
     }
+
+    await uploadBatch(pending, (key, view) => {
+      if (key === "profile") {
+        profilePictureId = view.id;
+        update({ profilePicture: savedPhoto(view) });
+      } else {
+        galleryIds.set(key, view.id);
+        update((current) => ({
+          media: current.media.map((entry) => (entry.id === key ? savedPhoto(view) : entry)),
+        }));
+      }
+    });
+
+    if (!profilePictureId) throw new ApiError(503, "MEDIA_UNAVAILABLE");
+    const nextMediaIds = draft.media.map((photo) => {
+      const id = galleryIds.get(photo.id);
+      if (!id) throw new ApiError(503, "MEDIA_UNAVAILABLE");
+      return id;
+    });
+
+    const savedMediaIds = saved.current.media.map(({ id }) => id);
+    const unchanged =
+      profilePictureId === saved.current.profilePicture?.id &&
+      nextMediaIds.length === savedMediaIds.length &&
+      nextMediaIds.every((id, index) => id === savedMediaIds[index]);
+    if (unchanged) return;
+
+    const next = await acceptMutation(
+      saveOnboardingPhotos(saved.current.revision, {
+        profilePicture: profilePictureId,
+        media: nextMediaIds,
+      }),
+    );
+    update({
+      profilePicture: next.profilePicture ? savedPhoto(next.profilePicture) : null,
+      media: next.media.map(savedPhoto),
+    });
   }
 
   async function checkUncertainWrite(problem: unknown) {
@@ -283,9 +296,9 @@ export function OnboardingView({
     </div>
   );
 
-  async function submitProfile() {
+  async function submitProfile(verificationSelfieId?: string) {
     const previous = saved.current;
-    const review = await submitOnboarding(previous.revision);
+    const review = await submitOnboarding(previous.revision, verificationSelfieId);
     if (review.status === "changes_requested") {
       const latest = await loadOnboarding();
       if (
@@ -343,12 +356,17 @@ export function OnboardingView({
       } else if (step === "photo") {
         await savePhotos();
       } else {
+        let selfieId = draft.verificationSelfie?.savedId;
         if (draft.verificationSelfie?.file) {
-          const next = await uploadPhoto("selfie", draft.verificationSelfie.file);
-          if (!next.verificationSelfie) throw new ApiError(412, "STALE_REVISION");
-          update({ verificationSelfie: savedPhoto(next.verificationSelfie) });
+          await uploadBatch(
+            [{ key: "selfie", kind: "selfie", file: draft.verificationSelfie.file }],
+            (_key, view) => {
+              selfieId = view.id;
+              update({ verificationSelfie: savedPhoto(view) });
+            },
+          );
         }
-        await submitProfile();
+        await submitProfile(selfieId);
         return;
       }
       showStep(profileSteps[stepIndex + 1].slug);

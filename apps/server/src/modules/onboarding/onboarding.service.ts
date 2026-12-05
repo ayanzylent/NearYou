@@ -8,7 +8,8 @@ import { ApiError } from "../../lib/http.js";
 import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
 import { type MediaStore, signMediaView } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
-import type { Constants, MediaKind } from "../../plugins/constants.plugin.js";
+import type { Constants } from "../../plugins/constants.plugin.js";
+import { claimReadyAssets, queueAssetRemovals } from "../media/media.service.js";
 import {
   attachedPhoto,
   attachedSelfie,
@@ -16,11 +17,10 @@ import {
   presentReview,
   validateSubmission,
 } from "../profile-review/profile-review.service.js";
-import type { DetailsInput, OnboardingStep } from "./onboarding.schema.js";
+import type { DetailsInput, OnboardingStep, PhotosInput } from "./onboarding.schema.js";
 
 type Draft = Awaited<ReturnType<typeof loadDraft>>;
 type ReviewStatus = NonNullable<Draft["review"]>["status"];
-type UploadTarget = { ownerId: string; revision: number; slot: MediaKind; replace?: string };
 
 async function loadDraft(ownerId: string, session?: ClientSession) {
   const profile = await Profile.findById(ownerId, null, { session }).lean().exec();
@@ -241,81 +241,10 @@ export async function saveDetails(
   });
 }
 
-async function queueRemoval(
-  ownerId: string,
-  kind: MediaKind,
-  ids: Types.ObjectId[],
-  now: Date,
-  session: ClientSession,
-) {
-  if (!ids.length) return;
-  await MediaAsset.updateMany(
-    { _id: { $in: ids }, ownerId, kind, state: "attached" },
-    { $set: { state: "delete_pending", deleteAfter: now } },
-    { session },
-  );
-}
-
-export async function loadUploadDraft(
-  { ownerId, revision, slot, replace }: UploadTarget,
-  session: ClientSession,
-  constants: Constants,
-) {
-  if (replace && slot !== "gallery") throw new ApiError(422, "INVALID_GALLERY_REPLACEMENT");
-  const { profile, review } = await loadEditableDraft(ownerId, revision, session);
-  if (!profile) throw new ApiError(409, "DETAILS_REQUIRED");
-  const replacement = replace ? profile.media?.find((image) => image.equals(replace)) : undefined;
-  if (replace && !replacement) throw new ApiError(422, "INVALID_GALLERY_REPLACEMENT");
-  if (
-    slot === "gallery" &&
-    !replacement &&
-    (profile.media?.length ?? 0) >= constants.profile.maxGalleryImages
-  ) {
-    throw new ApiError(409, "GALLERY_FULL");
-  }
-  return { profile, review, replacement };
-}
-
-export async function attachUpload(
-  target: UploadTarget,
-  assetId: Types.ObjectId,
-  attachedAt: Date,
-  session: ClientSession,
-  constants: Constants,
-) {
-  const { ownerId, revision, slot } = target;
-  const {
-    profile,
-    review,
-    replacement: galleryReplacement,
-  } = await loadUploadDraft(target, session, constants);
-  const update = { $inc: { revision: 1 } };
-  const options = { session, runValidators: true };
-  const filter = { _id: ownerId, revision };
-  let replacement = galleryReplacement;
-  if (slot === "gallery") {
-    if (galleryReplacement) {
-      const media = profile.media.map((image) =>
-        image.equals(galleryReplacement) ? assetId : image,
-      );
-      await Profile.updateOne(filter, { ...update, $set: { media } }, options);
-    } else {
-      await Profile.updateOne(filter, { ...update, $push: { media: assetId } }, options);
-    }
-  } else {
-    const field = slot === "profile" ? "profilePicture" : "verificationSelfieId";
-    replacement = profile[field] ?? undefined;
-    await Profile.updateOne(filter, { ...update, $set: { [field]: assetId } }, options);
-  }
-  if (replacement && !replacement.equals(review?.verificationSelfieId)) {
-    await queueRemoval(ownerId, slot, [replacement], attachedAt, session);
-  }
-}
-
-export async function updateGallery(
+export async function savePhotos(
   ownerId: string,
   revision: number,
-  media: string[],
+  input: PhotosInput,
   storage: MediaStore,
   constants: Constants,
 ) {
@@ -323,27 +252,71 @@ export async function updateGallery(
     await lockAccountActor(ownerId, session, constants.account, "member");
     const { profile } = await loadEditableDraft(ownerId, revision, session);
     if (!profile) throw new ApiError(409, "DETAILS_REQUIRED");
+
+    const now = clock.now();
+    const requestedProfileId = new Types.ObjectId(input.profilePicture);
+    const currentProfileId = profile.profilePicture ?? undefined;
+    if (currentProfileId?.equals(requestedProfileId)) {
+      const exists = await MediaAsset.exists({
+        _id: requestedProfileId,
+        ...attachedPhoto(ownerId, "profile"),
+      }).session(session);
+      if (!exists) throw new ApiError(422, "INVALID_MEDIA");
+    } else {
+      const claimed = await claimReadyAssets(ownerId, "profile", [requestedProfileId], session);
+      if (!claimed) throw new ApiError(422, "INVALID_MEDIA");
+      if (currentProfileId) {
+        await queueAssetRemovals(ownerId, "profile", [currentProfileId], now, session);
+      }
+    }
+
     const currentMedia = profile.media ?? [];
-    const currentIds = new Set(currentMedia.map((id) => id.toHexString()));
-    if (media.some((id) => !currentIds.has(id))) throw new ApiError(422, "INVALID_GALLERY");
-    const retained = new Set(media);
+    const currentById = new Map(currentMedia.map((id) => [id.toHexString(), id] as const));
+    const retainedIds: Types.ObjectId[] = [];
+    const newGalleryIds: Types.ObjectId[] = [];
+    const requestedSet = new Set(input.media);
+
+    for (const id of input.media) {
+      const existing = currentById.get(id);
+      if (existing) retainedIds.push(existing);
+      else newGalleryIds.push(new Types.ObjectId(id));
+    }
+
+    if (retainedIds.length > 0) {
+      const attachedCount = await MediaAsset.countDocuments({
+        _id: { $in: retainedIds },
+        ...attachedPhoto(ownerId, "gallery"),
+      }).session(session);
+      if (attachedCount !== retainedIds.length) throw new ApiError(422, "INVALID_MEDIA");
+    }
+    if (newGalleryIds.length > 0) {
+      const claimed = await claimReadyAssets(ownerId, "gallery", newGalleryIds, session);
+      if (!claimed) throw new ApiError(422, "INVALID_MEDIA");
+    }
+
+    const removedGalleryIds = currentMedia.filter((id) => !requestedSet.has(id.toHexString()));
+    await queueAssetRemovals(ownerId, "gallery", removedGalleryIds, now, session);
+
+    const nextMediaIds = input.media.map((id) => new Types.ObjectId(id));
     await Profile.updateOne(
       { _id: ownerId, revision },
-      { $set: { media }, $inc: { revision: 1 } },
+      {
+        $set: { profilePicture: requestedProfileId, media: nextMediaIds },
+        $inc: { revision: 1 },
+      },
       { session, runValidators: true },
     );
-    await queueRemoval(
-      ownerId,
-      "gallery",
-      currentMedia.filter((id) => !retained.has(id.toHexString())),
-      clock.now(),
-      session,
-    );
+
     return readSnapshot(ownerId, session, storage, constants);
   });
 }
 
-export async function submitProfile(ownerId: string, revision: number, constants: Constants) {
+export async function submitProfile(
+  ownerId: string,
+  revision: number,
+  constants: Constants,
+  verificationSelfieId?: string,
+) {
   return mongoose.connection.transaction(async (session) => {
     const user = await lockAccountActor(ownerId, session, constants.account, "member");
     const existing = await ProfileReview.findOne(
@@ -360,17 +333,42 @@ export async function submitProfile(ownerId: string, revision: number, constants
     const now = clock.now();
     if (!profile) throw new ApiError(422, "PROFILE_INCOMPLETE");
     await validateSubmission(profile, user.dateOfBirth, now, session, constants.profile);
-    const selfieId = draftSelfie(draft);
-    if (!selfieId) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
-    const selfie = await MediaAsset.updateOne(
-      {
-        ...attachedSelfie(ownerId, selfieId),
-        deleteAfter: { $gt: now },
-      },
-      { $unset: { deleteAfter: 1 } },
-      { session },
-    );
-    if (!selfie.matchedCount) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+
+    const currentDraftSelfie = draftSelfie(draft);
+    let selfieId: Types.ObjectId;
+    if (verificationSelfieId) {
+      const requestedId = new Types.ObjectId(verificationSelfieId);
+      if (currentDraftSelfie?.equals(requestedId)) {
+        const selfie = await MediaAsset.updateOne(
+          {
+            ...attachedSelfie(ownerId, requestedId),
+            deleteAfter: { $gt: now },
+          },
+          { $unset: { deleteAfter: 1 } },
+          { session },
+        );
+        if (!selfie.matchedCount) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+      } else {
+        const claimed = await claimReadyAssets(ownerId, "selfie", [requestedId], session);
+        if (!claimed) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+        if (currentDraftSelfie) {
+          await queueAssetRemovals(ownerId, "selfie", [currentDraftSelfie], now, session);
+        }
+      }
+      selfieId = requestedId;
+    } else {
+      if (!currentDraftSelfie) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+      const selfie = await MediaAsset.updateOne(
+        {
+          ...attachedSelfie(ownerId, currentDraftSelfie),
+          deleteAfter: { $gt: now },
+        },
+        { $unset: { deleteAfter: 1 } },
+        { session },
+      );
+      if (!selfie.matchedCount) throw new ApiError(422, "VERIFICATION_SELFIE_REQUIRED");
+      selfieId = currentDraftSelfie;
+    }
 
     const newReview = new ProfileReview({
       profileId: ownerId,
@@ -382,7 +380,10 @@ export async function submitProfile(ownerId: string, revision: number, constants
     await newReview.save({ session });
     await Profile.updateOne(
       { _id: ownerId, revision },
-      { $set: { currentReviewId: newReview._id }, $inc: { revision: 1 } },
+      {
+        $set: { currentReviewId: newReview._id, verificationSelfieId: selfieId },
+        $inc: { revision: 1 },
+      },
       { session },
     );
     await Users.updateOne(
@@ -390,8 +391,8 @@ export async function submitProfile(ownerId: string, revision: number, constants
       { $set: { status: "pending" }, $currentDate: { updatedAt: true } },
       { session },
     );
-    if (review) {
-      await queueRemoval(ownerId, "selfie", [review.verificationSelfieId], now, session);
+    if (review && !review.verificationSelfieId.equals(selfieId)) {
+      await queueAssetRemovals(ownerId, "selfie", [review.verificationSelfieId], now, session);
     }
     return presentReview(newReview.toObject());
   });

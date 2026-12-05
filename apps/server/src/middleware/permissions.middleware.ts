@@ -44,11 +44,11 @@ export function createAuthRevalidator(
   };
 }
 
-export async function lockAccountActor(
+export async function lockAccountWithStatuses(
   id: string,
   session: ClientSession,
-  account: Constants["account"],
-  ...roles: AllowedRoles
+  roles: AllowedRoles,
+  statuses: AllowedStatuses,
 ) {
   // Write the same account document as role and status changes, so MongoDB can retry on conflict.
   const actor = await Users.findOneAndUpdate(
@@ -57,10 +57,19 @@ export async function lockAccountActor(
     { session, returnDocument: "after" },
   );
   if (!actor) throw new ApiError(401, "SIGN_IN_REQUIRED");
-  const statuses: AllowedStatuses = roles.includes("member")
-    ? account.unrestrictedMemberStates
-    : ["active"];
   if (!statuses.includes(actor.status ?? "active")) throw new ApiError(403, "ACCOUNT_RESTRICTED");
   if (!roles.includes(actor.role)) throw new ApiError(403, "ROLE_FORBIDDEN");
   return actor;
+}
+
+export function lockAccountActor(
+  id: string,
+  session: ClientSession,
+  account: Constants["account"],
+  ...roles: AllowedRoles
+) {
+  const statuses: AllowedStatuses = roles.includes("member")
+    ? account.unrestrictedMemberStates
+    : ["active"];
+  return lockAccountWithStatuses(id, session, roles, statuses);
 }

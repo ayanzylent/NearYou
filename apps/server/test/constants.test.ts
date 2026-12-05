@@ -19,7 +19,9 @@ test("constantsPlugin composes shared domain constants with server-only settings
     app.constants.chat.connectionStates.slice(1),
     sharedConstants.chat.connectionStates,
   );
+  assert.ok(app.constants.media.mediaStates.includes("ready"));
   assert.ok(app.constants.media.mediaStates.includes("delete_pending"));
+  assert.deepEqual(app.constants.media.uploadMemberStates, ["active", "changes_requested"]);
   assert.equal(app.constants.server.readinessTimeoutMs, 2_000);
 
   await app.close();
