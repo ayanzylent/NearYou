@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   Fragment,
@@ -60,8 +60,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { authClient } from "@/lib/auth";
-import type { PageSession } from "@/lib/auth-server";
+import { authClient, type ClientSessionUser } from "@/lib/auth-client";
+import { ApiError, memberApi } from "@/lib/member-api";
 import { initialsFor } from "./staff-display";
 
 export type StaffCounts = {
@@ -84,7 +84,7 @@ export function useStaffCounts() {
   return value;
 }
 
-type StaffUser = PageSession["user"];
+type StaffUser = ClientSessionUser;
 
 type NavItem = {
   href: string;
@@ -355,22 +355,36 @@ function StaffSidebar({ user }: { user: StaffUser }) {
 export function StaffShell({
   user,
   defaultOpen,
-  initialCounts,
   children,
 }: {
   user: StaffUser;
   defaultOpen: boolean;
-  initialCounts: StaffCounts;
   children: ReactNode;
 }) {
+  const router = useRouter();
   const pathname = usePathname();
-  const [pendingReviews, setPendingReviews] = useState(initialCounts.pendingReviews);
-  const [openReports, setOpenReports] = useState(initialCounts.openReports);
+  const [pendingReviews, setPendingReviews] = useState(0);
+  const [openReports, setOpenReports] = useState(0);
 
   useEffect(() => {
-    setPendingReviews(initialCounts.pendingReviews);
-    setOpenReports(initialCounts.openReports);
-  }, [initialCounts.pendingReviews, initialCounts.openReports]);
+    const controller = new AbortController();
+    void Promise.all([
+      memberApi<{ pending: number }>("admin/reviews/count", { signal: controller.signal }),
+      memberApi<{ open: number }>("admin/chat-reports/count", { signal: controller.signal }),
+    ])
+      .then(([reviewsCount, reportsCount]) => {
+        if (controller.signal.aborted) return;
+        setPendingReviews(reviewsCount.pending);
+        setOpenReports(reportsCount.open);
+      })
+      .catch((problem: unknown) => {
+        if (controller.signal.aborted) return;
+        if (problem instanceof ApiError && (problem.status === 401 || problem.status === 403)) {
+          router.replace("/");
+        }
+      });
+    return () => controller.abort();
+  }, [router]);
 
   const countsValue = useMemo<StaffCountsContextValue>(
     () => ({

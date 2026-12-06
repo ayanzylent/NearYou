@@ -131,9 +131,11 @@ function RemoveStaffAccess({
 export function StaffManagement({
   accounts,
   adminId,
+  onRefresh,
 }: {
   accounts: StaffAccount[];
   adminId: string;
+  onRefresh?: () => void;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -144,7 +146,8 @@ export function StaffManagement({
 
   function refreshDirectory(message: string) {
     setNotice(message);
-    startRefresh(() => router.refresh());
+    if (onRefresh) onRefresh();
+    else startRefresh(() => router.refresh());
   }
 
   async function add(event: FormEvent<HTMLFormElement>) {

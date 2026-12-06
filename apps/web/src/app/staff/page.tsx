@@ -1,6 +1,8 @@
-import { redirect } from "next/navigation";
-import { accountHome, requirePageSession } from "@/lib/auth-server";
+import type { Metadata } from "next";
+import { StaffHomeRedirect } from "@/components/staff/staff-entries";
 
-export default async function StaffPage() {
-  redirect(accountHome(await requirePageSession()));
+export const metadata: Metadata = { title: "Staff" };
+
+export default function StaffPage() {
+  return <StaffHomeRedirect />;
 }

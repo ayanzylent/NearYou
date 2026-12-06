@@ -3,7 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { authClient } from "@/lib/auth";
+import { authClient } from "@/lib/auth-client";
 import { WelcomePortraits } from "./welcome-portraits";
 
 function GoogleMark() {

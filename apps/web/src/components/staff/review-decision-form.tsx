@@ -9,7 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, jsonMutation, memberApi } from "@/lib/member-api";
 
-export function ReviewDecisionForm({ reviewId }: { reviewId: string }) {
+export function ReviewDecisionForm({
+  reviewId,
+  onReload,
+}: {
+  reviewId: string;
+  onReload?: () => void;
+}) {
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,7 +93,11 @@ export function ReviewDecisionForm({ reviewId }: { reviewId: string }) {
               Request changes
             </Button>
             {stale && (
-              <Button type="button" variant="ghost" onClick={() => router.refresh()}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => (onReload ? onReload() : router.refresh())}
+              >
                 Reload review
               </Button>
             )}

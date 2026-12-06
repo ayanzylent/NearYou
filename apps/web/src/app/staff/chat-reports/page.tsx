@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import { ChatReportsView } from "@/components/chat/chat-reports-view";
-import { requireStaffPage } from "@/lib/auth-server";
+import { ChatReportsEntry } from "@/components/staff/staff-entries";
 
 export const metadata: Metadata = { title: "Chat reports" };
 
-export default async function ChatReportsPage() {
-  const { user } = await requireStaffPage();
-  return <ChatReportsView userRole={user.role} />;
+export default function ChatReportsPage() {
+  return <ChatReportsEntry />;
 }

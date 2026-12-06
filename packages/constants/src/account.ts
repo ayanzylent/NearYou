@@ -3,13 +3,8 @@ export const roles = Object.freeze(["member", ...staffRoles] as const);
 
 export const reviewStates = Object.freeze(["pending", "changes_requested", "approved"] as const);
 export const unrestrictedMemberStates = Object.freeze(["active", ...reviewStates] as const);
-export const staffStates = Object.freeze(["under_review", "suspended", "banned"] as const);
-export const accountStates = Object.freeze([
-  ...unrestrictedMemberStates,
-  "paused",
-  "deactivated",
-  ...staffStates,
-] as const);
+export const staffStates = Object.freeze(["suspended", "banned"] as const);
+export const accountStates = Object.freeze([...unrestrictedMemberStates, ...staffStates] as const);
 
 export const accountConstants = Object.freeze({
   roles,

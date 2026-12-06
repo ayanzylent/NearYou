@@ -21,6 +21,15 @@ test("constantsPlugin composes shared domain constants with server-only settings
   );
   assert.ok(app.constants.media.mediaStates.includes("ready"));
   assert.ok(app.constants.media.mediaStates.includes("delete_pending"));
+  assert.deepEqual(app.constants.account.staffStates, ["suspended", "banned"]);
+  assert.deepEqual(app.constants.account.accountStates, [
+    "active",
+    "pending",
+    "changes_requested",
+    "approved",
+    "suspended",
+    "banned",
+  ]);
   assert.deepEqual(app.constants.media.uploadMemberStates, ["active", "changes_requested"]);
   assert.equal(app.constants.server.readinessTimeoutMs, 2_000);
 

@@ -87,9 +87,11 @@ function describeProblem(problem: unknown): SaveProblem {
 export function OnboardingView({
   initialSnapshot,
   onStatusChange,
+  onRestricted,
 }: {
   initialSnapshot: ActiveSnapshot;
   onStatusChange: (snapshot: OnboardingSnapshot) => void;
+  onRestricted: () => void;
 }) {
   const { draft, update } = useOnboardingDraft();
   const [step, setStep] = useState<ProfileStep>(() => initialStep(initialSnapshot));
@@ -263,7 +265,7 @@ export function OnboardingView({
       if (problem instanceof ApiError && problem.status === 401) {
         window.location.replace("/");
       } else if (problem instanceof ApiError && problem.code === "ACCOUNT_RESTRICTED") {
-        window.location.reload();
+        onRestricted();
       } else if (problem instanceof ApiError && problem.code === "VERIFICATION_SELFIE_REQUIRED") {
         update({ verificationSelfie: null });
         showStep("verification");

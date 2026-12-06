@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { accountHomePath } from "@/lib/account-routes";
+import { authClient } from "@/lib/auth-client";
 import { ApiError, memberApi } from "@/lib/member-api";
 import { membershipChanged } from "./chat-api";
 
@@ -36,8 +38,19 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) router.replace("/");
-        else if (error instanceof ApiError && error.status === 403) router.replace("/onboarding");
-        else setStatus("error");
+        else if (error instanceof ApiError && error.status === 403) {
+          void authClient
+            .getSession()
+            .then(({ data }) => {
+              if (!data?.user) {
+                router.replace("/");
+                return;
+              }
+              const target = accountHomePath(data.user.role, data.user.status);
+              router.replace(target === "/discover" ? "/suspended" : target);
+            })
+            .catch(() => router.replace("/"));
+        } else setStatus("error");
       });
     return () => controller.abort();
   }, [accessCheck, router]);

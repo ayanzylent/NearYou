@@ -5,9 +5,6 @@ export const accountStatusLabels = {
   pending: "Pending review",
   changes_requested: "Changes requested",
   approved: "Approved",
-  paused: "Paused",
-  deactivated: "Deactivated",
-  under_review: "Under review",
   suspended: "Suspended",
   banned: "Banned",
 } as const satisfies Record<AccountStatus, string>;
@@ -18,8 +15,6 @@ export function accountStatusBadgeVariant(
   switch (status) {
     case "approved":
       return "default";
-    case "under_review":
-      return "secondary";
     case "suspended":
     case "banned":
       return "destructive";

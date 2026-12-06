@@ -1,18 +1,16 @@
 "use client";
 
 import { displayTimeZone } from "@dating/constants";
-import { Check, Clock, Lock, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Clock, ShieldCheck } from "lucide-react";
 import Image from "next/image";
-import { useRef } from "react";
-import { SignOutButton } from "@/components/auth/sign-out-button";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import type { ActiveSnapshot, OnboardingSnapshot } from "./onboarding-api";
-
-export type StatusSnapshot =
-  | Extract<OnboardingSnapshot, { nextStep: "restricted" }>
-  | (ActiveSnapshot & { nextStep: "under-review" });
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { SessionErrorState, SessionLoadingState } from "@/components/auth/session-guard-state";
+import { accountHomePath, onboardingSnapshotRoute } from "@/lib/account-routes";
+import { authClient } from "@/lib/auth-client";
+import { ApiError } from "@/lib/member-api";
+import { loadOnboarding, type UnderReviewSnapshot } from "./onboarding-api";
+import { formatCheckedTime, StatusFooter } from "./status-footer";
 
 const submittedAtFormat = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
@@ -27,99 +25,121 @@ function formatSubmittedAt(submittedAt?: string) {
   return submittedAtFormat.format(new Date(parsed));
 }
 
-function StatusFooter({
-  checking,
-  error,
-  lastCheckedAt,
-  pendingLabel,
-  onCheckStatus,
-}: {
-  checking: boolean;
-  error: boolean;
-  lastCheckedAt?: string;
-  pendingLabel: string;
-  onCheckStatus: () => void;
-}) {
-  return (
-    <footer className="space-y-2.5 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] text-center">
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn’t check your account status. Try again.
-        </p>
-      ) : (
-        lastCheckedAt && (
-          <p role="status" className="text-xs text-muted-foreground">
-            Checked at {lastCheckedAt} — {pendingLabel}
-          </p>
-        )
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="min-h-11 w-full bg-card"
-        disabled={checking}
-        onClick={onCheckStatus}
-      >
-        <RefreshCw className={cn("size-4", checking && "animate-spin")} aria-hidden="true" />
-        {checking ? "Checking status…" : "Check status"}
-      </Button>
-      <SignOutButton />
-    </footer>
-  );
-}
-
-export function OnboardingStatusView({
-  snapshot,
-  checking,
-  error,
-  lastCheckedAt,
-  onCheckStatus,
-  onRefreshPhoto,
-}: {
-  snapshot: StatusSnapshot;
-  checking: boolean;
-  error: boolean;
-  lastCheckedAt?: string;
-  onCheckStatus: () => void;
-  onRefreshPhoto: () => void;
-}) {
+export function PendingReviewView() {
+  const router = useRouter();
+  const { data: session, isPending, error: sessionError, refetch } = authClient.useSession();
+  const [snapshot, setSnapshot] = useState<UnderReviewSnapshot>();
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string>();
   const retriedUrl = useRef<string | undefined>(undefined);
 
-  if (snapshot.nextStep === "restricted") {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt explicitly retries review load.
+  useEffect(() => {
+    if (isPending) return;
+    if (!session) {
+      if (!sessionError || sessionError.status === 401) router.replace("/");
+      return;
+    }
+    const home = accountHomePath(session.user.role, session.user.status);
+    if (home !== "/review") {
+      router.replace(home);
+      return;
+    }
+
+    let active = true;
+    setLoadError(false);
+    void loadOnboarding()
+      .then((next) => {
+        if (!active) return;
+        if (next.nextStep !== "under-review") {
+          void refetch().finally(() => {
+            if (active) router.replace(onboardingSnapshotRoute(next));
+          });
+          return;
+        }
+        setSnapshot({ ...next, nextStep: next.nextStep });
+      })
+      .catch((problem: unknown) => {
+        if (!active) return;
+        if (problem instanceof ApiError && problem.status === 401) {
+          router.replace("/");
+          return;
+        }
+        if (problem instanceof ApiError && problem.status === 403) {
+          void authClient.getSession().then(({ data }) => {
+            if (!active) return;
+            if (!data?.user) {
+              router.replace("/");
+              return;
+            }
+            void refetch().finally(() => {
+              if (active) router.replace(accountHomePath(data.user.role, data.user.status));
+            });
+          });
+          return;
+        }
+        setLoadError(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt, isPending, refetch, router, session, sessionError]);
+
+  async function applyUpdatedSnapshot(next: Awaited<ReturnType<typeof loadOnboarding>>) {
+    if (next.nextStep !== "under-review") {
+      await refetch().catch(() => undefined);
+      router.replace(onboardingSnapshotRoute(next));
+      return false;
+    }
+    setSnapshot({ ...next, nextStep: next.nextStep });
+    return true;
+  }
+
+  async function checkStatus() {
+    setChecking(true);
+    setCheckError(false);
+    try {
+      const next = await loadOnboarding();
+      if (await applyUpdatedSnapshot(next)) {
+        setLastCheckedAt(formatCheckedTime());
+      }
+    } catch (problem) {
+      if (problem instanceof ApiError && (problem.status === 401 || problem.status === 403)) {
+        await refetch().catch(() => undefined);
+        router.replace("/");
+        return;
+      }
+      setCheckError(true);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function refreshPhoto() {
+    try {
+      await applyUpdatedSnapshot(await loadOnboarding());
+    } catch {
+      // Keep the fallback monogram if silent presigned-URL refresh fails.
+    }
+  }
+
+  if (isPending) return <SessionLoadingState />;
+  if (!session && sessionError && sessionError.status !== 401) {
+    return <SessionErrorState onRetry={() => void refetch()} />;
+  }
+  if (loadError) {
     return (
-      <section aria-labelledby="restricted-status-title" className="flex flex-1 flex-col pt-6">
-        <div className="my-auto space-y-4 rounded-2xl border border-border bg-card p-6 text-center">
-          <span
-            aria-hidden="true"
-            className="mx-auto grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive"
-          >
-            <Lock className="size-5" />
-          </span>
-          <div className="space-y-2">
-            <Badge variant="destructive">Account restricted</Badge>
-            <h1
-              id="restricted-status-title"
-              className="text-[1.625rem] leading-[1.2] font-semibold tracking-[-0.04em]"
-            >
-              Your account is restricted
-            </h1>
-            <p className="text-sm leading-relaxed text-pretty text-muted-foreground">
-              Member features are unavailable while your account is restricted. Check back later or
-              sign out.
-            </p>
-          </div>
-        </div>
-        <StatusFooter
-          checking={checking}
-          error={error}
-          lastCheckedAt={lastCheckedAt}
-          pendingLabel="still restricted"
-          onCheckStatus={onCheckStatus}
-        />
-      </section>
+      <SessionErrorState
+        message="Couldn’t load your review status."
+        onRetry={() => setAttempt((count) => count + 1)}
+      />
     );
   }
+  if (!snapshot) return <SessionLoadingState />;
 
   const submittedAt = snapshot.review?.submittedAt;
   const submittedLabel = formatSubmittedAt(submittedAt);
@@ -159,7 +179,7 @@ export function OnboardingStatusView({
                   const expired = Date.parse(avatarPhoto.expiresAt) <= Date.now();
                   if (expired && retriedUrl.current !== avatarPhoto.url) {
                     retriedUrl.current = avatarPhoto.url;
-                    onRefreshPhoto();
+                    void refreshPhoto();
                   }
                 }}
               />
@@ -213,10 +233,10 @@ export function OnboardingStatusView({
 
       <StatusFooter
         checking={checking}
-        error={error}
+        error={checkError}
         lastCheckedAt={lastCheckedAt}
         pendingLabel="still under review"
-        onCheckStatus={onCheckStatus}
+        onCheckStatus={() => void checkStatus()}
       />
     </section>
   );

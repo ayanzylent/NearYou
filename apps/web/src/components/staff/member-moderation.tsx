@@ -52,12 +52,6 @@ const actionMeta: Record<
     title: "Restore member access?",
     description: "This returns the member to their active or profile-review status.",
   },
-  under_review: {
-    label: "Under review",
-    variant: "secondary",
-    title: "Place account under review?",
-    description: "The member will lose access to member features until an admin restores them.",
-  },
   suspended: {
     label: "Suspend",
     variant: "outline",
@@ -74,14 +68,11 @@ const actionMeta: Record<
 
 const statusFilterOrder: readonly AccountStatus[] = [
   "approved",
-  "under_review",
   "suspended",
   "banned",
   "pending",
   "changes_requested",
   "active",
-  "paused",
-  "deactivated",
 ];
 
 function usersHref(params: { q?: string; status?: AccountStatus }) {
@@ -113,10 +104,12 @@ export function MemberModeration({
   users,
   initialQuery,
   activeStatus,
+  onRefresh,
 }: {
   users: ModeratedUser[];
   initialQuery: string;
   activeStatus?: AccountStatus;
+  onRefresh?: () => void;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -163,7 +156,8 @@ export function MemberModeration({
       setPendingAction(null);
       const displayName = user.name || user.email || user.id;
       setNotice(`${displayName} status updated to ${accountStatusLabels[updated.status]}.`);
-      startRefresh(() => router.refresh());
+      if (onRefresh) onRefresh();
+      else startRefresh(() => router.refresh());
     } catch (problem) {
       setError(moderationError(problem, "Couldn’t update member status. Try again."));
     } finally {

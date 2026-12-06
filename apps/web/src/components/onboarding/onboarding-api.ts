@@ -5,6 +5,7 @@ import type {
   Interest,
   MediaKind,
   OnboardingNextStep,
+  ProfileStep,
   ReviewStatus,
   UnrestrictedMemberState,
 } from "@dating/constants";
@@ -52,6 +53,8 @@ export type OnboardingSnapshot =
     };
 
 export type ActiveSnapshot = Exclude<OnboardingSnapshot, { nextStep: "restricted" }>;
+export type EditableSnapshot = ActiveSnapshot & { nextStep: ProfileStep };
+export type UnderReviewSnapshot = ActiveSnapshot & { nextStep: "under-review" };
 
 export type PhotoUploadKind = MediaKind;
 export type PhotoContentType = ImageContentType;

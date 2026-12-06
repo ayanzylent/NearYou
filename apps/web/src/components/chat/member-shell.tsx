@@ -25,7 +25,7 @@ function MemberNavigation({ desktop }: { desktop?: boolean }) {
     >
       {desktop && (
         <Link
-          href="/chats"
+          href="/discover"
           aria-label="Dating home"
           className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"
         >
