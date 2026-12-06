@@ -314,6 +314,7 @@ export function OnboardingView({
     }
     onStatusChange({
       ...previous,
+      hasVerificationSelfie: true,
       review,
       nextStep: review.status === "approved" ? "approved" : "under-review",
     });

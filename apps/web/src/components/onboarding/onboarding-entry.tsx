@@ -1,20 +1,30 @@
 "use client";
 
+import { displayTimeZone } from "@dating/constants";
 import { useState } from "react";
-import { SignOutButton } from "@/components/auth/sign-out-button";
-import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/member-api";
 import { loadOnboarding, type OnboardingSnapshot } from "./onboarding-api";
 import { OnboardingProvider } from "./onboarding-draft";
+import { OnboardingStatusView, type StatusSnapshot } from "./onboarding-status";
 import { OnboardingView } from "./onboarding-view";
+
+const checkedTimeFormat = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: displayTimeZone,
+});
 
 export function OnboardingEntry({ initialSnapshot }: { initialSnapshot: OnboardingSnapshot }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string>();
 
   function showSnapshot(next: OnboardingSnapshot) {
     if (next.nextStep === "approved") window.location.replace("/chats");
+    if (next.nextStep !== "under-review" && next.nextStep !== "restricted") {
+      setLastCheckedAt(undefined);
+    }
     setSnapshot(next);
   }
 
@@ -22,7 +32,11 @@ export function OnboardingEntry({ initialSnapshot }: { initialSnapshot: Onboardi
     setChecking(true);
     setError(false);
     try {
-      showSnapshot(await loadOnboarding());
+      const next = await loadOnboarding();
+      showSnapshot(next);
+      if (next.nextStep === "under-review" || next.nextStep === "restricted") {
+        setLastCheckedAt(checkedTimeFormat.format(new Date()));
+      }
     } catch (problem) {
       if (problem instanceof ApiError && (problem.status === 401 || problem.status === 403)) {
         window.location.replace("/");
@@ -34,31 +48,32 @@ export function OnboardingEntry({ initialSnapshot }: { initialSnapshot: Onboardi
     }
   }
 
-  const { nextStep } = snapshot;
-  if (nextStep === "approved") return null;
-  if (nextStep === "under-review" || nextStep === "restricted") {
-    const pending = nextStep === "under-review";
+  async function refreshPhoto() {
+    try {
+      showSnapshot(await loadOnboarding());
+    } catch {
+      // Keep the fallback monogram if silent presigned-URL refresh fails.
+    }
+  }
+
+  if (snapshot.nextStep === "approved") return null;
+
+  function renderStatus(statusSnapshot: StatusSnapshot) {
     return (
-      <section className="grid justify-items-center gap-4 py-10 text-center">
-        <h1 className="text-2xl font-semibold">
-          {pending ? "Your profile is under review" : "Your account is restricted"}
-        </h1>
-        <p className="text-muted-foreground">
-          {pending
-            ? "You can use Discover and Chats once your profile is approved."
-            : "Member features are unavailable while your account is restricted."}
-        </p>
-        <Button variant="outline" disabled={checking} onClick={() => void checkStatus()}>
-          {checking ? "Checking…" : "Check status"}
-        </Button>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            Couldn’t check your account status. Try again.
-          </p>
-        )}
-        <SignOutButton />
-      </section>
+      <OnboardingStatusView
+        snapshot={statusSnapshot}
+        checking={checking}
+        error={error}
+        lastCheckedAt={lastCheckedAt}
+        onCheckStatus={() => void checkStatus()}
+        onRefreshPhoto={() => void refreshPhoto()}
+      />
     );
+  }
+
+  if (snapshot.nextStep === "restricted") return renderStatus(snapshot);
+  if (snapshot.nextStep === "under-review") {
+    return renderStatus({ ...snapshot, nextStep: snapshot.nextStep });
   }
 
   return (

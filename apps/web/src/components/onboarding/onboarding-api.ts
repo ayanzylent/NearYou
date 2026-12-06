@@ -24,7 +24,10 @@ type DatingDetails = {
 
 type Review = {
   id: string;
+  submittedRevision?: number;
   status: ReviewStatus;
+  submittedAt?: string;
+  decidedAt?: string;
   reason?: string;
 };
 
