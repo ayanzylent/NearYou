@@ -1,10 +1,9 @@
 "use client";
 
-import type { Role } from "@dating/constants";
+import { appConstants, type Role } from "@nearyou/constants";
 import {
   ChevronsUpDown,
   Flag,
-  Heart,
   LogOut,
   type LucideIcon,
   ShieldCheck,
@@ -22,6 +21,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { BrandMark, BrandWordmark } from "@/components/brand/app-brand";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -274,19 +274,15 @@ function StaffSidebar({ user }: { user: StaffUser }) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="Dating staff home">
+            <SidebarMenuButton size="lg" asChild tooltip={appConstants.staffHomeTooltip}>
               <Link
                 href="/staff/profile-reviews"
                 prefetch={false}
                 onClick={() => setOpenMobile(false)}
               >
-                <div className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-                  <Heart className="size-4" strokeWidth={2.2} aria-hidden="true" />
-                </div>
+                <BrandMark className="size-8 rounded-xl" iconClassName="size-4" strokeWidth={2.2} />
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-base font-semibold tracking-tight">
-                    dating<span className="text-primary">.</span>
-                  </span>
+                  <BrandWordmark className="truncate text-base font-semibold tracking-tight" />
                   <span className="truncate text-xs text-muted-foreground">
                     {roleLabel(user.role)} console
                   </span>

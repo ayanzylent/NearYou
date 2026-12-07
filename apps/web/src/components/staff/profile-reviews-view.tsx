@@ -1,6 +1,6 @@
 "use client";
 
-import { displayTimeZone } from "@dating/constants";
+import { displayTimeZone } from "@nearyou/constants";
 import { ChevronRight, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";

@@ -4,7 +4,7 @@ import {
   type Interest,
   type ProfileStep,
   profileConstants,
-} from "@dating/constants";
+} from "@nearyou/constants";
 
 const { minAge, maxAge, ageTimeZone, maxNameLength, maxBioLength, maxInterests } = profileConstants;
 

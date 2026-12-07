@@ -1,6 +1,6 @@
 "use client";
 
-import type { Gender, Intention, Interest, ReviewStatus } from "@dating/constants";
+import type { Gender, Intention, Interest, ReviewStatus } from "@nearyou/constants";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";

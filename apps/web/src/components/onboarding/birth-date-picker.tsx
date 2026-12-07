@@ -1,6 +1,6 @@
 "use client";
 
-import { profileConstants } from "@dating/constants";
+import { profileConstants } from "@nearyou/constants";
 import { format, parseISO, subYears } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";

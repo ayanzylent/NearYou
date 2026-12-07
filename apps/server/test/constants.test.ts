@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sharedConstants } from "@dating/constants";
+import { sharedConstants } from "@nearyou/constants";
 import Fastify from "fastify";
 import { constantsPlugin } from "../src/plugins/constants.plugin.js";
 
@@ -8,6 +8,9 @@ test("constantsPlugin composes shared domain constants with server-only settings
   const app = Fastify();
   await app.register(constantsPlugin);
 
+  assert.equal(app.constants.app, sharedConstants.app);
+  assert.equal(app.constants.app.name, "NearYou");
+  assert.equal(app.constants.app.apiTitle, "NearYou API");
   assert.equal(app.constants.account, sharedConstants.account);
   assert.equal(app.constants.profile, sharedConstants.profile);
   assert.deepEqual(Object.keys(app.constants.profile.interestLabels), [

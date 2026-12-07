@@ -45,7 +45,7 @@ test("createR2Store.presignGet signs deterministic R2 URLs per bucket and isolat
       R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
       R2_ACCESS_KEY_ID: "test-access-key",
       R2_SECRET_ACCESS_KEY: "test-secret-key",
-      R2_BUCKET: "dating-private",
+      R2_BUCKET: "nearyou-private",
     },
     app.constants.media,
   );
@@ -67,7 +67,7 @@ test("createR2Store.presignGet signs deterministic R2 URLs per bucket and isolat
   const parsedProfile = new URL(first.url);
   assert.equal(
     parsedProfile.origin,
-    "https://dating-private.0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+    "https://nearyou-private.0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
   );
   assert.equal(parsedProfile.pathname, "/profile/507f1f77bcf86cd799439011");
   assert.equal(parsedProfile.searchParams.get("X-Amz-Expires"), "900");

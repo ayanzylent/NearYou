@@ -1,6 +1,6 @@
 "use client";
 
-import { displayTimeZone } from "@dating/constants";
+import { displayTimeZone } from "@nearyou/constants";
 import { Check, Clock, ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -144,7 +144,7 @@ export function PendingReviewView() {
   const submittedAt = snapshot.review?.submittedAt;
   const submittedLabel = formatSubmittedAt(submittedAt);
   const photoCount = (snapshot.profilePicture ? 1 : 0) + snapshot.media.length;
-  const initial = snapshot.details.name.trim()[0]?.toUpperCase() || "D";
+  const initial = snapshot.details.name.trim()[0]?.toUpperCase() || "?";
   const avatarPhoto = snapshot.profilePicture;
 
   return (

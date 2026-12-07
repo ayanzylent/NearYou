@@ -1,6 +1,6 @@
 "use client";
 
-import { chatReportsConstants } from "@dating/constants";
+import { chatReportsConstants } from "@nearyou/constants";
 import { Flag } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";

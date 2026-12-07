@@ -1,6 +1,6 @@
 "use client";
 
-import { accountStates, roles } from "@dating/constants";
+import { accountStates, roles } from "@nearyou/constants";
 import { inferAdditionalFields } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountStates, onboardingNextSteps, roles } from "@dating/constants";
+import { accountStates, onboardingNextSteps, roles } from "@nearyou/constants";
 import {
   accountHomePath,
   onboardingSnapshotRoute,

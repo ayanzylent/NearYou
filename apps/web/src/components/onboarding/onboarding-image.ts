@@ -1,4 +1,4 @@
-import { type ImageContentType, mediaConstants } from "@dating/constants";
+import { type ImageContentType, mediaConstants } from "@nearyou/constants";
 import { ApiError } from "@/lib/member-api";
 
 const { imageContentTypes, maxImageBytes, maxImageInputPixels } = mediaConstants;

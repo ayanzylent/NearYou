@@ -12,6 +12,11 @@ function assertDeepFrozen(value) {
 
 test("sharedConstants is deeply frozen and maintains valid domain invariants", () => {
   assertDeepFrozen(sharedConstants);
+  assert.equal(sharedConstants.app.name, "NearYou");
+  assert.equal(sharedConstants.app.slug, "nearyou");
+  assert.equal(sharedConstants.app.apiTitle, "NearYou API");
+  assert.equal(sharedConstants.app.homeAriaLabel, "NearYou home");
+  assert.equal(sharedConstants.app.staffHomeTooltip, "NearYou staff home");
   assert.ok(sharedConstants.profile.minAge < sharedConstants.profile.maxAge);
   assert.ok(sharedConstants.profile.interests.length > 0);
   assert.deepEqual(Object.keys(sharedConstants.profile.interestLabels), [

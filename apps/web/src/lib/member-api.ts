@@ -1,9 +1,13 @@
+import { appConstants } from "@nearyou/constants";
+
 export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-  ) {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
     super(code);
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -18,7 +22,7 @@ export async function memberApi<T>(path: string, options?: RequestInit): Promise
   return result.data;
 }
 
-export const membershipChanged = "dating:membership-changed";
+export const membershipChanged = `${appConstants.slug}:membership-changed`;
 
 export function approvedMemberApi<T>(path: string, options?: RequestInit): Promise<T> {
   return memberApi<T>(path, options).catch((error: unknown) => {

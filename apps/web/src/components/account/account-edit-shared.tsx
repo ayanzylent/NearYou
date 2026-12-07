@@ -1,6 +1,6 @@
 "use client";
 
-import { profileConstants } from "@dating/constants";
+import { profileConstants } from "@nearyou/constants";
 import { maxImageMiB } from "@/components/onboarding/onboarding-image";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/member-api";

@@ -1,5 +1,6 @@
 "use client";
 
+import { appConstants } from "@nearyou/constants";
 import { Ban } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -44,7 +45,7 @@ export function BannedView() {
             Your account is banned
           </h1>
           <p className="text-sm leading-relaxed text-pretty text-muted-foreground">
-            This account has been permanently blocked from using Dating.
+            This account has been permanently blocked from using {appConstants.name}.
           </p>
         </div>
       </div>

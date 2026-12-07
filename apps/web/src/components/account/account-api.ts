@@ -1,4 +1,4 @@
-import type { Gender, Intention, Interest } from "@dating/constants";
+import type { Gender, Intention, Interest } from "@nearyou/constants";
 import type { MediaView } from "@/components/onboarding/onboarding-api";
 import { approvedMemberApi, jsonMutation, revisionRequest } from "@/lib/member-api";
 

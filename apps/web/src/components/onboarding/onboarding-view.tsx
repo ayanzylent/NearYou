@@ -1,6 +1,6 @@
 "use client";
 
-import { profileConstants } from "@dating/constants";
+import { profileConstants } from "@nearyou/constants";
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";

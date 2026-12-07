@@ -1,4 +1,4 @@
-# Dating
+# NearYou
 
 A minimal TypeScript monorepo with a Next.js web app and a Fastify API, managed by pnpm workspaces and Turborepo.
 
@@ -60,7 +60,7 @@ packages/
   constants/ Shared domain constants, limits, and union types
 ```
 
-Each workspace owns its dependencies and TypeScript configuration; apps also own their environment configuration. Biome provides linting and formatting using the root configuration. `@dating/constants` holds public domain constants shared by `@dating/web` and `@dating/server`, while server-only operational settings remain in `apps/server`. The product brief is in `MANIFESTATION.md`.
+Each workspace owns its dependencies and TypeScript configuration; apps also own their environment configuration. Biome provides linting and formatting using the root configuration. `@nearyou/constants` holds public domain constants shared by `@nearyou/web` and `@nearyou/server`, while server-only operational settings remain in `apps/server`. The product brief is in `MANIFESTATION.md`.
 
 Each feature folder under `apps/server/src/modules` contains four files named after the feature. The `.route.ts` file registers endpoints and hooks, `.schema.ts` defines API contracts, `.controller.ts` handles requests and responses, and `.service.ts` owns business rules and persistence. The server test suite checks this layout.
 
@@ -83,7 +83,7 @@ Run all commands from the repository root:
 | `corepack pnpm check`      | Check the whole workspace with Biome                  |
 | `corepack pnpm format`     | Format workspace source and configuration             |
 
-Apps can also be run independently using `corepack pnpm --filter @dating/web <command>` or `corepack pnpm --filter @dating/server <command>`.
+Apps can also be run independently using `corepack pnpm --filter @nearyou/web <command>` or `corepack pnpm --filter @nearyou/server <command>`.
 
 For a reproducible installation after the initial lockfile has been generated, use:
 
@@ -155,8 +155,8 @@ The onboarding API starts at `/api/v1/onboarding`, while media upload reservatio
 Bootstrap an admin after they sign in with Google. Use the Better Auth user ID from their account session. Grant admin roles through the operator command.
 
 ```powershell
-corepack pnpm --filter @dating/server staff:grant <userId> admin
-corepack pnpm --filter @dating/server account:remove <userId>
+corepack pnpm --filter @nearyou/server staff:grant <userId> admin
+corepack pnpm --filter @nearyou/server account:remove <userId>
 ```
 
 The removal command deletes the account, sessions, profile, and reviews for that user and schedules their R2 images for deletion. It also closes the member's conversations and cancels pending invitations. During the pilot, conversation history and abuse reports stay in MongoDB. The running API processes the media cleanup queue.
@@ -164,13 +164,13 @@ The removal command deletes the account, sessions, profile, and reviews for that
 When upgrading an existing database, stop the old API before applying the account-status backfill. Use the new checkout and the target environment's MongoDB configuration. The first command reports proposed changes. The second applies them before you start the updated API and web app.
 
 ```powershell
-corepack pnpm --filter @dating/server account:backfill-status
-corepack pnpm --filter @dating/server account:backfill-status --apply
+corepack pnpm --filter @nearyou/server account:backfill-status
+corepack pnpm --filter @nearyou/server account:backfill-status --apply
 ```
 
 The backfill preserves restrictions, can be rerun, and reports members whose review pointer or adult birth date needs attention. Those records do not receive the `approved` account status.
 
-Run backend tests with `corepack pnpm --filter @dating/server test`. Set `TEST_MONGODB_URI` to a development replica set to include the integration tests. They create randomly named databases, use an in-memory storage adapter, and remove the test databases afterward.
+Run backend tests with `corepack pnpm --filter @nearyou/server test`. Set `TEST_MONGODB_URI` to a development replica set to include the integration tests. They create randomly named databases, use an in-memory storage adapter, and remove the test databases afterward.
 
 ### Configure direct uploads
 

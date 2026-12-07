@@ -1,5 +1,5 @@
 {
-  "name": "@dating/web",
+  "name": "@nearyou/web",
   "version": "0.0.0",
   "private": true,
   "scripts": {
@@ -11,7 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@dating/constants": "workspace:*",
+    "@nearyou/constants": "workspace:*",
     "better-auth": "1.7.18",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",

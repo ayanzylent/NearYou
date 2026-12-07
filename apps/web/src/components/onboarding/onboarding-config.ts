@@ -4,7 +4,7 @@ import {
   interestLabels,
   type ProfileStep,
   profileStepSlugs,
-} from "@dating/constants";
+} from "@nearyou/constants";
 
 const stepTitles = {
   details: "Your details",

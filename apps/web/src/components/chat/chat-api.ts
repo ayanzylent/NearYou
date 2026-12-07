@@ -1,4 +1,8 @@
-import { type ChatConnectionState, type ChatInviteState, displayTimeZone } from "@dating/constants";
+import {
+  type ChatConnectionState,
+  type ChatInviteState,
+  displayTimeZone,
+} from "@nearyou/constants";
 import { ApiError, approvedMemberApi, membershipChanged } from "@/lib/member-api";
 
 const prefix = "chat/";

@@ -1,6 +1,11 @@
 "use client";
 
-import { type AccountStatus, accountConstants, staffConstants } from "@dating/constants";
+import {
+  type AccountStatus,
+  accountConstants,
+  appConstants,
+  staffConstants,
+} from "@nearyou/constants";
 import { Search, ShieldAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -62,7 +67,7 @@ const actionMeta: Record<
     label: "Ban",
     variant: "destructive",
     title: "Ban member account?",
-    description: "Banning permanently blocks this member from using Dating.",
+    description: `Banning permanently blocks this member from using ${appConstants.name}.`,
   },
 };
 

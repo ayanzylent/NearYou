@@ -1,4 +1,4 @@
-import type { AccountStatus } from "@dating/constants";
+import type { AccountStatus } from "@nearyou/constants";
 
 export const accountStatusLabels = {
   active: "Active",

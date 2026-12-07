@@ -1,6 +1,6 @@
 "use client";
 
-import { profileConstants } from "@dating/constants";
+import { profileConstants } from "@nearyou/constants";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useMemberSession } from "@/components/chat/member-session";
 import type { MediaView } from "@/components/onboarding/onboarding-api";

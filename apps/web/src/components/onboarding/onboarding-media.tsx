@@ -1,6 +1,6 @@
 "use client";
 
-import { profileConstants } from "@dating/constants";
+import { profileConstants } from "@nearyou/constants";
 import { ImagePlus, X } from "lucide-react";
 import Image from "next/image";
 import { type ChangeEvent, type RefObject, useEffect, useId, useRef, useState } from "react";

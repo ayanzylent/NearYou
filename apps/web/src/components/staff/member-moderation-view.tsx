@@ -1,6 +1,6 @@
 "use client";
 
-import { type AccountStatus, accountConstants, staffConstants } from "@dating/constants";
+import { type AccountStatus, accountConstants, staffConstants } from "@nearyou/constants";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";

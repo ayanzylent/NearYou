@@ -40,7 +40,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (NODE_ENV === "development" || NODE_ENV === "test") {
       await app.register(fastifySwagger, {
         openapi: {
-          info: { title: "Dating API", version: "1.0.0" },
+          info: { title: app.constants.app.apiTitle, version: "1.0.0" },
           tags: [
             { name: "Health", description: "Liveness and database readiness" },
             { name: "Media", description: "Direct object-storage media uploads" },

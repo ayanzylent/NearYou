@@ -23,6 +23,7 @@ export const authPlugin = fp(
     const webOrigin = new URL(WEB_ORIGIN).origin;
     const client = mongoose.connection.getClient();
     const auth = betterAuth({
+      appName: app.constants.app.name,
       database: mongodbAdapter(client.db(), { client }),
       baseURL: webOrigin,
       secret: BETTER_AUTH_SECRET,

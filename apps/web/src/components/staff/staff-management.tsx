@@ -1,6 +1,6 @@
 "use client";
 
-import { type AccountStatus, type StaffRole, staffConstants } from "@dating/constants";
+import { type AccountStatus, type StaffRole, staffConstants } from "@nearyou/constants";
 import { UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";

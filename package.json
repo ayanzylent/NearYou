@@ -1,5 +1,5 @@
 {
-  "name": "dating",
+  "name": "nearyou",
   "private": true,
   "packageManager": "pnpm@9.15.9",
   "engines": {
@@ -12,8 +12,8 @@
   },
   "scripts": {
     "dev": "turbo run dev",
-    "dev:web": "pnpm --filter @dating/constants build && pnpm --filter @dating/web dev",
-    "dev:server": "pnpm --filter @dating/constants build && pnpm --filter @dating/server dev",
+    "dev:web": "pnpm --filter @nearyou/constants build && pnpm --filter @nearyou/web dev",
+    "dev:server": "pnpm --filter @nearyou/constants build && pnpm --filter @nearyou/server dev",
     "build": "turbo run build",
     "start": "turbo run start",
     "lint": "turbo run lint",

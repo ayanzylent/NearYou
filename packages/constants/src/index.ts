@@ -1,4 +1,5 @@
 import { accountConstants } from "./account.js";
+import { appConstants } from "./app.js";
 import { chatConstants, chatReportsConstants } from "./chat.js";
 import { mediaConstants } from "./media.js";
 import { onboardingConstants } from "./onboarding.js";
@@ -8,6 +9,7 @@ import { staffConstants } from "./staff.js";
 
 /** Shared public domain constants, limits, and canonical vocabulary across web and server. */
 export const sharedConstants = Object.freeze({
+  app: appConstants,
   account: accountConstants,
   profile: profileConstants,
   onboarding: onboardingConstants,
@@ -22,6 +24,7 @@ export const sharedConstants = Object.freeze({
 export type SharedConstants = typeof sharedConstants;
 
 export * from "./account.js";
+export * from "./app.js";
 export * from "./chat.js";
 export * from "./media.js";
 export * from "./onboarding.js";

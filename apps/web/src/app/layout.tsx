@@ -1,3 +1,4 @@
+import { appConstants } from "@nearyou/constants";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
@@ -11,10 +12,10 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Dating — Meet someone nearby",
-    template: "%s | Dating",
+    default: `${appConstants.name} — ${appConstants.tagline}`,
+    template: `%s | ${appConstants.name}`,
   },
-  description: "A thoughtful introduction. A real connection. Meet someone nearby.",
+  description: appConstants.description,
   robots: { index: false, follow: false },
 };
 

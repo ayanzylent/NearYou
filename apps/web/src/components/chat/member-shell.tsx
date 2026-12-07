@@ -1,9 +1,11 @@
 "use client";
 
-import { Heart, MessageCircle, Sparkles, User } from "lucide-react";
+import { appConstants } from "@nearyou/constants";
+import { MessageCircle, Sparkles, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { BrandMark } from "@/components/brand/app-brand";
 import { MemberSessionProvider } from "./member-session";
 
 const sections = [
@@ -26,10 +28,10 @@ function MemberNavigation({ desktop }: { desktop?: boolean }) {
       {desktop && (
         <Link
           href="/discover"
-          aria-label="Dating home"
-          className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"
+          aria-label={appConstants.homeAriaLabel}
+          className="shrink-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          <Heart className="size-5" aria-hidden="true" />
+          <BrandMark className="size-10 rounded-2xl" iconClassName="size-5" />
         </Link>
       )}
       {sections.map(({ href, label, icon: Icon }) => {

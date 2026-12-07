@@ -1,6 +1,6 @@
 "use client";
 
-import { displayTimeZone } from "@dating/constants";
+import { displayTimeZone } from "@nearyou/constants";
 import { RefreshCw } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Button } from "@/components/ui/button";

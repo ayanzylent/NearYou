@@ -1,6 +1,6 @@
 "use client";
 
-import { profileReviewConstants, type ReviewDecisionStatus } from "@dating/constants";
+import { profileReviewConstants, type ReviewDecisionStatus } from "@nearyou/constants";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";

@@ -5,7 +5,7 @@ import {
   type ChatReportStatus,
   chatReportsConstants,
   type Role,
-} from "@dating/constants";
+} from "@nearyou/constants";
 import { Flag, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";

@@ -4,7 +4,7 @@ import {
   type OnboardingNextStep,
   type Role,
   roles,
-} from "@dating/constants";
+} from "@nearyou/constants";
 
 export function parseRole(value: unknown): Role | undefined {
   return typeof value === "string" ? roles.find((entry) => entry === value) : undefined;

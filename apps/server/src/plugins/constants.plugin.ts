@@ -6,7 +6,7 @@ import {
   type MediaKind,
   type Role,
   sharedConstants,
-} from "@dating/constants";
+} from "@nearyou/constants";
 import fp from "fastify-plugin";
 
 const terminalMediaStates = Object.freeze([
@@ -18,6 +18,7 @@ const terminalMediaStates = Object.freeze([
 ] as const);
 
 const constants = Object.freeze({
+  app: sharedConstants.app,
   account: sharedConstants.account,
   profile: sharedConstants.profile,
   onboarding: sharedConstants.onboarding,

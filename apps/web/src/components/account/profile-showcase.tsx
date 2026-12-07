@@ -1,6 +1,6 @@
 "use client";
 
-import { type Interest, profileConstants } from "@dating/constants";
+import { type Interest, profileConstants } from "@nearyou/constants";
 import {
   BookOpen,
   Cake,

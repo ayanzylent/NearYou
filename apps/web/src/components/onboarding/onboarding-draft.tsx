@@ -1,6 +1,6 @@
 "use client";
 
-import { profileConstants } from "@dating/constants";
+import { profileConstants } from "@nearyou/constants";
 import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from "react";
 import type { OnboardingDraft, OnboardingPhoto } from "@/lib/profile-validation";
 import { type ActiveSnapshot, loadOnboarding, type MediaView } from "./onboarding-api";

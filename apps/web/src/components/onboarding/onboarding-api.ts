@@ -8,7 +8,7 @@ import type {
   ProfileStep,
   ReviewStatus,
   UnrestrictedMemberState,
-} from "@dating/constants";
+} from "@nearyou/constants";
 import { jsonMutation, memberApi, revisionRequest } from "@/lib/member-api";
 
 export type { Gender, Intention, Interest };
