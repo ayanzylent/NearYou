@@ -9,7 +9,7 @@ import type {
   ReviewStatus,
   UnrestrictedMemberState,
 } from "@dating/constants";
-import { jsonMutation, memberApi } from "@/lib/member-api";
+import { jsonMutation, memberApi, revisionRequest } from "@/lib/member-api";
 
 export type { Gender, Intention, Interest };
 
@@ -100,12 +100,6 @@ type PhotosInput = {
 
 export const onboardingPath = "onboarding";
 const mediaPath = "media";
-
-function revisionRequest(revision: number, options: RequestInit): RequestInit {
-  const headers = new Headers(options.headers);
-  headers.set("If-Match", `"${revision}"`);
-  return { ...options, headers };
-}
 
 export function loadOnboarding() {
   return memberApi<OnboardingSnapshot>(onboardingPath);

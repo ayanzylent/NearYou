@@ -1,9 +1,8 @@
 import { type Static, Type } from "@fastify/type-provider-typebox";
 import type { Constants } from "../../plugins/constants.plugin.js";
 import { mediaViewSchema, objectId } from "../../schemas/http.js";
-import { createDatingDetails, createReviewSummary } from "../../schemas/profile.js";
+import { birthDate, createDatingDetails, createReviewSummary } from "../../schemas/profile.js";
 
-const birthDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
 export function createOnboardingSchemas({
   account,
   onboarding,

@@ -1,7 +1,9 @@
 import { type ChatConnectionState, type ChatInviteState, displayTimeZone } from "@dating/constants";
-import { ApiError, memberApi } from "@/lib/member-api";
+import { ApiError, approvedMemberApi, membershipChanged } from "@/lib/member-api";
 
 const prefix = "chat/";
+
+export { approvedMemberApi, membershipChanged };
 
 export type Peer = { id: string; name: string; photoUrl?: string; photoExpiresAt?: string };
 export type Conversation = {
@@ -37,21 +39,6 @@ export type Invitation = {
   conversationId?: string | null;
 };
 export type InvitationResult = Pick<Invitation, "id" | "status" | "conversationId">;
-
-export const membershipChanged = "dating:membership-changed";
-
-export function approvedMemberApi<T>(path: string, options?: RequestInit): Promise<T> {
-  return memberApi<T>(path, options).catch((error: unknown) => {
-    if (
-      error instanceof ApiError &&
-      (error.status === 401 ||
-        ["ACCOUNT_RESTRICTED", "PROFILE_APPROVAL_REQUIRED"].includes(error.code))
-    ) {
-      window.dispatchEvent(new Event(membershipChanged));
-    }
-    throw error;
-  });
-}
 
 export function chatApi<T>(path: string, options?: RequestInit): Promise<T> {
   return approvedMemberApi<T>(`${prefix}${path}`, options);

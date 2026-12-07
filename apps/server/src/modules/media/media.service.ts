@@ -77,7 +77,18 @@ export async function reserveMediaUploads(
   });
 
   const { assetsInOrder, createdCount } = await mongoose.connection.transaction(async (session) => {
-    await lockAccountWithStatuses(ownerId, session, ["member"], media.uploadMemberStates);
+    const actor = await lockAccountWithStatuses(
+      ownerId,
+      session,
+      ["member"],
+      media.uploadMemberStates,
+    );
+    if (
+      (actor.status ?? "active") === "approved" &&
+      normalized.some((item) => item.kind === "selfie")
+    ) {
+      throw new ApiError(400, "INVALID_REQUEST");
+    }
     const existingAssets = await MediaAsset.find(
       { ownerId, requestId: { $in: [...seenRequestIds] } },
       null,

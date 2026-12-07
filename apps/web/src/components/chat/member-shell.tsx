@@ -1,15 +1,15 @@
 "use client";
 
-import { Heart, MessageCircle, Sparkles } from "lucide-react";
+import { Heart, MessageCircle, Sparkles, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { SignOutButton } from "@/components/auth/sign-out-button";
 import { MemberSessionProvider } from "./member-session";
 
 const sections = [
   { href: "/discover", label: "Discover", icon: Sparkles },
   { href: "/chats", label: "Chats", icon: MessageCircle },
+  { href: "/account", label: "Account", icon: User },
 ] as const;
 
 function MemberNavigation({ desktop }: { desktop?: boolean }) {
@@ -40,16 +40,13 @@ function MemberNavigation({ desktop }: { desktop?: boolean }) {
             href={href}
             aria-current={active ? "page" : undefined}
             title={label}
-            className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring lg:size-11 ${active ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground"}`}
+            className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring lg:size-11 ${href === "/account" ? "lg:mt-auto " : ""}${active ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground"}`}
           >
             <Icon className="size-5 shrink-0" aria-hidden="true" />
             <span className="lg:sr-only">{label}</span>
           </Link>
         );
       })}
-      <div className={desktop ? "mt-auto" : "justify-self-center"}>
-        <SignOutButton iconOnly />
-      </div>
     </nav>
   );
 }

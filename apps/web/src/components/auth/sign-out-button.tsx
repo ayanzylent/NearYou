@@ -1,11 +1,26 @@
 "use client";
 
 import { LogOut } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
-export function SignOutButton({ iconOnly = false }: { iconOnly?: boolean }) {
+type ButtonProps = ComponentProps<typeof Button>;
+
+export function SignOutButton({
+  iconOnly = false,
+  variant = "ghost",
+  size,
+  className,
+  wrapperClassName,
+}: {
+  iconOnly?: boolean;
+  variant?: ButtonProps["variant"];
+  size?: ButtonProps["size"];
+  className?: string;
+  wrapperClassName?: string;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
 
@@ -23,17 +38,18 @@ export function SignOutButton({ iconOnly = false }: { iconOnly?: boolean }) {
   }
 
   return (
-    <div className="flex flex-col items-center">
+    <div className={cn("flex flex-col items-center gap-1.5", wrapperClassName)}>
       <Button
         type="button"
-        variant="ghost"
-        size={iconOnly ? "icon" : "default"}
+        variant={variant}
+        size={iconOnly ? "icon" : (size ?? "default")}
+        className={className}
         disabled={pending}
         aria-label="Sign out"
         title={iconOnly ? "Sign out" : undefined}
         onClick={() => void signOut()}
       >
-        <LogOut className="size-5" aria-hidden="true" />
+        <LogOut className="size-4 shrink-0" aria-hidden="true" />
         {!iconOnly && (pending ? "Signing out…" : "Sign out")}
       </Button>
       {error && (

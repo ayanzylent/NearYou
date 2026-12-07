@@ -1,4 +1,4 @@
-import mongoose, { Types } from "mongoose";
+import mongoose, { type ClientSession, Types } from "mongoose";
 import { MediaAsset } from "../../db/models/media-asset.model.js";
 import { Profile } from "../../db/models/profile.model.js";
 import { ProfileReview } from "../../db/models/profile-review.model.js";
@@ -182,28 +182,31 @@ export async function backfillMemberStatuses(
   return totals;
 }
 
-export async function removeAccount(userId: string, now: Date) {
+/** Purges user, auth, profile, review, chat, and media state inside an active transaction. */
+export async function purgeAccountData(userId: string, now: Date, session: ClientSession) {
   const db = mongoose.connection.getClient().db();
   const id = new Types.ObjectId(userId);
   const normalizedId = id.toHexString();
-  return mongoose.connection.transaction(async (session) => {
-    const removed = await Users.deleteOne({ _id: id }, { session });
-    await closeChatForRemovedAccount(normalizedId, now, session);
-    await db.collection("session").deleteMany({ userId: id }, { session });
-    await db.collection("account").deleteMany({ userId: id }, { session });
-    await Profile.deleteOne({ _id: normalizedId }, { session });
-    await ProfileReview.deleteMany({ profileId: normalizedId }, { session });
-    await MediaAsset.updateMany(
-      { ownerId: normalizedId, state: "reserved" },
-      { $set: { state: "cancelled" } },
-      { session },
-    );
-    await MediaAsset.updateMany(
-      { ownerId: normalizedId, state: { $in: ["ready", "attached", "delete_pending"] } },
-      { $set: { state: "delete_pending", deleteAfter: now } },
-      { session },
-    );
-    // Reserved uploads keep their uploadExpiredAt deadline so in-flight R2 writes finish before cleanup.
-    return Boolean(removed.deletedCount);
-  });
+  const removed = await Users.deleteOne({ _id: id }, { session });
+  await closeChatForRemovedAccount(normalizedId, now, session);
+  await db.collection("session").deleteMany({ userId: id }, { session });
+  await db.collection("account").deleteMany({ userId: id }, { session });
+  await Profile.deleteOne({ _id: normalizedId }, { session });
+  await ProfileReview.deleteMany({ profileId: normalizedId }, { session });
+  await MediaAsset.updateMany(
+    { ownerId: normalizedId, state: "reserved" },
+    { $set: { state: "cancelled" } },
+    { session },
+  );
+  await MediaAsset.updateMany(
+    { ownerId: normalizedId, state: { $in: ["ready", "attached", "delete_pending"] } },
+    { $set: { state: "delete_pending", deleteAfter: now } },
+    { session },
+  );
+  // Reserved uploads keep their uploadExpiredAt deadline so in-flight R2 writes finish before cleanup.
+  return Boolean(removed.deletedCount);
+}
+
+export async function removeAccount(userId: string, now: Date) {
+  return mongoose.connection.transaction((session) => purgeAccountData(userId, now, session));
 }

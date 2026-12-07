@@ -6,12 +6,12 @@ import { Users } from "../../db/models/user.model.js";
 import { clock } from "../../lib/clock.js";
 import { ApiError } from "../../lib/http.js";
 import { adultMemberAge, validateBirthDate } from "../../lib/member-eligibility.js";
+import { applyProfilePhotoUpdates, signAttachedProfileMedia } from "../../lib/profile-media.js";
 import { type MediaStore, signMediaView } from "../../lib/storage.js";
 import { lockAccountActor } from "../../middleware/permissions.middleware.js";
 import type { Constants } from "../../plugins/constants.plugin.js";
 import { claimReadyAssets, queueAssetRemovals } from "../media/media.service.js";
 import {
-  attachedPhoto,
   attachedSelfie,
   hasPreferences,
   presentReview,
@@ -122,35 +122,21 @@ export async function readSnapshot(
   const hasVerificationSelfie = Boolean(
     selfieQuery && (await MediaAsset.exists(selfieQuery.filter).session(session)),
   );
-  const profilePicture = profile?.profilePicture;
-  const hasProfilePicture = Boolean(
-    profilePicture &&
-      (locked ||
-        (await MediaAsset.exists({
-          _id: profilePicture,
-          ...attachedPhoto(ownerId, "profile"),
-        }).session(session))),
-  );
-  const galleryIds = profile?.media ?? [];
-  let visibleGalleryIds = galleryIds;
-  if (galleryIds.length && !locked) {
-    const verifiedGallery = await MediaAsset.find(
-      { _id: { $in: galleryIds }, ...attachedPhoto(ownerId, "gallery") },
-      { _id: 1 },
-      { session },
-    ).lean();
-    const verifiedSet = new Set(verifiedGallery.map(({ _id }) => _id.toHexString()));
-    visibleGalleryIds = galleryIds.filter((id) => verifiedSet.has(id.toHexString()));
-  }
-  const [profilePictureView, mediaViews, verificationSelfieView] = await Promise.all([
-    hasProfilePicture && profilePicture
-      ? signMediaView(storage, profilePicture, "profile", now)
-      : undefined,
-    Promise.all(visibleGalleryIds.map((id) => signMediaView(storage, id, "gallery", now))),
-    hasVerificationSelfie && selfieQuery
-      ? signMediaView(storage, selfieQuery.selfieId, "selfie", now)
-      : undefined,
-  ]);
+  const [{ hasProfilePicture, profilePictureView, mediaViews }, verificationSelfieView] =
+    await Promise.all([
+      signAttachedProfileMedia({
+        ownerId,
+        profilePicture: profile?.profilePicture,
+        media: profile?.media,
+        storage,
+        now,
+        session,
+        trustAttached: locked,
+      }),
+      hasVerificationSelfie && selfieQuery
+        ? signMediaView(storage, selfieQuery.selfieId, "selfie", now)
+        : undefined,
+    ]);
   const preferences = profile?.preferences ?? undefined;
   const validPreferences = hasPreferences(preferences, constants.profile);
   return {
@@ -253,59 +239,14 @@ export async function savePhotos(
     const { profile } = await loadEditableDraft(ownerId, revision, session);
     if (!profile) throw new ApiError(409, "DETAILS_REQUIRED");
 
-    const now = clock.now();
-    const requestedProfileId = new Types.ObjectId(input.profilePicture);
-    const currentProfileId = profile.profilePicture ?? undefined;
-    if (currentProfileId?.equals(requestedProfileId)) {
-      const exists = await MediaAsset.exists({
-        _id: requestedProfileId,
-        ...attachedPhoto(ownerId, "profile"),
-      }).session(session);
-      if (!exists) throw new ApiError(422, "INVALID_MEDIA");
-    } else {
-      const claimed = await claimReadyAssets(ownerId, "profile", [requestedProfileId], session);
-      if (!claimed) throw new ApiError(422, "INVALID_MEDIA");
-      if (currentProfileId) {
-        await queueAssetRemovals(ownerId, "profile", [currentProfileId], now, session);
-      }
-    }
-
-    const currentMedia = profile.media ?? [];
-    const currentById = new Map(currentMedia.map((id) => [id.toHexString(), id] as const));
-    const retainedIds: Types.ObjectId[] = [];
-    const newGalleryIds: Types.ObjectId[] = [];
-    const requestedSet = new Set(input.media);
-
-    for (const id of input.media) {
-      const existing = currentById.get(id);
-      if (existing) retainedIds.push(existing);
-      else newGalleryIds.push(new Types.ObjectId(id));
-    }
-
-    if (retainedIds.length > 0) {
-      const attachedCount = await MediaAsset.countDocuments({
-        _id: { $in: retainedIds },
-        ...attachedPhoto(ownerId, "gallery"),
-      }).session(session);
-      if (attachedCount !== retainedIds.length) throw new ApiError(422, "INVALID_MEDIA");
-    }
-    if (newGalleryIds.length > 0) {
-      const claimed = await claimReadyAssets(ownerId, "gallery", newGalleryIds, session);
-      if (!claimed) throw new ApiError(422, "INVALID_MEDIA");
-    }
-
-    const removedGalleryIds = currentMedia.filter((id) => !requestedSet.has(id.toHexString()));
-    await queueAssetRemovals(ownerId, "gallery", removedGalleryIds, now, session);
-
-    const nextMediaIds = input.media.map((id) => new Types.ObjectId(id));
-    await Profile.updateOne(
-      { _id: ownerId, revision },
-      {
-        $set: { profilePicture: requestedProfileId, media: nextMediaIds },
-        $inc: { revision: 1 },
-      },
-      { session, runValidators: true },
-    );
+    await applyProfilePhotoUpdates({
+      ownerId,
+      profile,
+      profilePictureId: input.profilePicture,
+      galleryIds: input.media,
+      now: clock.now(),
+      session,
+    });
 
     return readSnapshot(ownerId, session, storage, constants);
   });

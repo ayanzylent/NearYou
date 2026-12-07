@@ -34,7 +34,15 @@ Configure the API and sign in at <http://localhost:3000/discover>. Discover and 
 
 Send an invitation from Discover. The recipient accepts it from Chats to open the thread. Text and emoji messages persist across reloads. Clear chat hides earlier messages from the member who clears them. Disconnect stops messages until a new invitation is accepted. Block also prevents new invitations. Staff review reports at `/staff/chat-reports`.
 
-The chat API is under `/api/v1/chat`, Discovery is under `/api/v1/discover`, and member reports submit to `POST /api/v1/reports`. Use the session cookie, and send the configured web `Origin` on writes. Use the same client UUID when retrying an invitation or a message. To catch up, fetch messages with `afterSeq`. For older history, use `beforeSeq`. A Clear chat retry should reuse the same `throughSeq` cutoff. The WebSocket endpoint at `/api/v1/chat/events` signals updates so the browser can fetch authorized data over HTTP.
+The chat API is under `/api/v1/chat`, Discovery is under `/api/v1/discover`, approved member account management is under `/api/v1/account` (`/account` in the web app), and member reports submit to `POST /api/v1/reports`. Use the session cookie, and send the configured web `Origin` on writes. Use the same client UUID when retrying an invitation or a message. To catch up, fetch messages with `afterSeq`. For older history, use `beforeSeq`. A Clear chat retry should reuse the same `throughSeq` cutoff. The WebSocket endpoint at `/api/v1/chat/events` signals updates so the browser can fetch authorized data over HTTP.
+
+## Account management
+
+Approved members open `/account` from the member navigation to preview their profile (1:1 main photo, gallery photos, date of birth, preferences, interests, and bio), visit `/account/edit` (or `/account/edit#photos`) to switch between details and photos on one page and save updates live via direct R2 uploads, or open `/account/settings` (`⚙`) to sign out or permanently delete their account after typing `DELETE`.
+
+- `GET /api/v1/account` returns the approved member's account snapshot, `revision`, and presigned R2 `GET` photo URLs.
+- `PUT /api/v1/account/details` and `PUT /api/v1/account/photos` require a quoted `If-Match` revision header (`412 STALE_REVISION` on conflict) and apply updates live without re-review.
+- `DELETE /api/v1/account` requires an approved member session, purges account/profile/review/auth records, closes active chats and pending invitations, queues R2 media deletion, and clears the session cookie.
 
 ## Web design
 

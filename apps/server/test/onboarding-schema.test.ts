@@ -5,7 +5,10 @@ import { Types } from "mongoose";
 import { Check } from "typebox/value";
 import { initializeProfileModel } from "../src/db/models/profile.model.js";
 import { createOnboardingSchemas } from "../src/modules/onboarding/onboarding.schema.js";
-import { activeSelfieQuery, nextOnboardingStep } from "../src/modules/onboarding/onboarding.service.js";
+import {
+  activeSelfieQuery,
+  nextOnboardingStep,
+} from "../src/modules/onboarding/onboarding.service.js";
 import { constantsPlugin } from "../src/plugins/constants.plugin.js";
 
 test("onboarding details schema omits adultConfirmed and validates interests enum", async () => {

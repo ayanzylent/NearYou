@@ -2,6 +2,8 @@ import { Type } from "@fastify/type-provider-typebox";
 import type { Constants } from "../plugins/constants.plugin.js";
 import { isoDate, objectId } from "./http.js";
 
+export const birthDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+
 export function createProfilePreferences({ genders, minAge, maxAge }: Constants["profile"]) {
   const ageRange = Type.Object(
     {

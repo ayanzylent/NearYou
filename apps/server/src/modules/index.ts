@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import mongoose from "mongoose";
 import { ApiError } from "../lib/http.js";
 import { authenticate } from "../middleware/auth.middleware.js";
+import { accountRoutes } from "./account/account.route.js";
 import { accountModerationRoutes } from "./account-moderation/account-moderation.route.js";
 import { chatRoutes } from "./chat/chat.route.js";
 import { chatReportRoutes, memberReportRoutes } from "./chat-reports/chat-reports.route.js";
@@ -61,6 +62,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
       await api.register(mediaRoutes, { prefix: "/media" });
       await api.register(onboardingRoutes, { prefix: "/onboarding" });
+      await api.register(accountRoutes, { prefix: "/account" });
       await api.register(discoveryRoutes, { prefix: "/discover" });
       await api.register(chatRoutes, { prefix: "/chat" });
       await api.register(memberReportRoutes, { prefix: "/reports" });

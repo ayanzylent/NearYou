@@ -14,6 +14,7 @@ export const config = {
     "/banned/:path*",
     "/discover/:path*",
     "/chats/:path*",
+    "/account/:path*",
     "/staff/:path*",
   ],
 };

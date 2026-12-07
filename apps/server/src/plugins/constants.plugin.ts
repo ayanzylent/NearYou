@@ -29,7 +29,7 @@ const constants = Object.freeze({
     ...sharedConstants.media,
     terminalMediaStates,
     mediaStates: Object.freeze(["reserved", "ready", ...terminalMediaStates] as const),
-    uploadMemberStates: Object.freeze(["active", "changes_requested"] as const),
+    uploadMemberStates: Object.freeze(["active", "changes_requested", "approved"] as const),
     maxHeaderInspectionBytes: 65_536,
     maxUploadMetadataBytes: 8_192,
     maxBatchUploadCount: 10,

@@ -222,7 +222,13 @@ export function DetailsFields({ errors }: { errors: StepErrors }) {
   );
 }
 
-export function PreferenceFields({ errors }: { errors: StepErrors }) {
+export function PreferenceFields({
+  errors,
+  includeAbout = true,
+}: {
+  errors: StepErrors;
+  includeAbout?: boolean;
+}) {
   const { draft, update } = useOnboardingDraft();
   const { preferences } = draft;
   const ageError = errors.min || errors.max;
@@ -289,12 +295,12 @@ export function PreferenceFields({ errors }: { errors: StepErrors }) {
         pillOptions
         required={false}
       />
-      <AboutFields errors={errors} />
+      {includeAbout && <AboutFields errors={errors} />}
     </div>
   );
 }
 
-function AboutFields({ errors }: { errors: StepErrors }) {
+export function AboutFields({ errors }: { errors: StepErrors }) {
   const { draft, update } = useOnboardingDraft();
   const bioCount = `${[...draft.bio].length} / ${maxBioLength} characters`;
 

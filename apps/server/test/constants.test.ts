@@ -30,7 +30,11 @@ test("constantsPlugin composes shared domain constants with server-only settings
     "suspended",
     "banned",
   ]);
-  assert.deepEqual(app.constants.media.uploadMemberStates, ["active", "changes_requested"]);
+  assert.deepEqual(app.constants.media.uploadMemberStates, [
+    "active",
+    "changes_requested",
+    "approved",
+  ]);
   assert.equal(app.constants.server.readinessTimeoutMs, 2_000);
 
   await app.close();

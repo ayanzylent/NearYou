@@ -45,6 +45,7 @@ export async function buildApp(): Promise<FastifyInstance> {
             { name: "Health", description: "Liveness and database readiness" },
             { name: "Media", description: "Direct object-storage media uploads" },
             { name: "Onboarding", description: "Member profile setup and submission" },
+            { name: "Account", description: "Approved member account details and deletion" },
             { name: "Discovery", description: "Discoverable member feed and photos" },
             { name: "Chat", description: "Member invitations, conversations, and messages" },
             { name: "Reports", description: "Member abuse and message reporting" },

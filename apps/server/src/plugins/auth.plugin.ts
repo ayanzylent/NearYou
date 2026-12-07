@@ -11,6 +11,7 @@ declare module "fastify" {
   interface FastifyInstance {
     authApi: {
       getSession(options: { headers: Headers }): Promise<{ user: SessionUser } | null>;
+      signOut?(options: { headers: Headers; asResponse: true }): Promise<Response>;
     };
   }
 }
