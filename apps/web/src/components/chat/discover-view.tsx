@@ -28,7 +28,7 @@ export function DiscoverView() {
       refresh();
       page.retry();
     } catch (problem) {
-      setError(requestError(problem, "Couldn’t send the chat request. Please try again."));
+      setError(requestError(problem, "Couldn’t send the invite. Please try again."));
     } finally {
       setSending(undefined);
     }
@@ -37,17 +37,9 @@ export function DiscoverView() {
   return (
     <section aria-labelledby="discover-title" className="min-h-0 overflow-y-auto p-5 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-4xl">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h1 id="discover-title" className="text-[2rem]/tight font-semibold tracking-tight">
-            Discover
-            <span className="text-primary" aria-hidden="true">
-              .
-            </span>
-          </h1>
-          <Button asChild variant="outline">
-            <Link href="/chats/requests">Requests</Link>
-          </Button>
-        </header>
+        <h1 id="discover-title" className="sr-only">
+          Discover
+        </h1>
         {error && (
           <p role="alert" className="mb-4 text-sm text-destructive">
             {error}
@@ -91,18 +83,18 @@ export function DiscoverView() {
                   </Button>
                 ) : candidate.relation === "incoming" ? (
                   <Button asChild variant="outline">
-                    <Link href="/chats/requests">View request</Link>
+                    <Link href="/invites">View invite</Link>
                   </Button>
                 ) : candidate.relation === "outgoing" ? (
                   <Button asChild variant="outline">
-                    <Link href="/chats/requests?direction=outgoing">Request sent</Link>
+                    <Link href="/invites?direction=outgoing">Invite sent</Link>
                   </Button>
                 ) : (
                   <Button
                     onClick={() => void invite(candidate.id)}
                     disabled={Boolean(sending) || page.pending}
                   >
-                    {sending === candidate.id ? "Sending…" : "Request to chat"}
+                    {sending === candidate.id ? "Sending…" : "Invite to chat"}
                   </Button>
                 )}
               </div>

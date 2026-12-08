@@ -93,33 +93,28 @@ export function ProfileShowcase() {
       className="min-h-0 overflow-y-auto p-5 sm:p-6 lg:p-8"
     >
       <div className="mx-auto flex w-full max-w-[448px] flex-col gap-5 pb-8 min-[1024px]:max-w-[520px]">
-        <header className="flex items-center justify-between gap-3">
-          <h1 id="profile-view-title" className="text-[2rem]/tight font-semibold tracking-tight">
-            Profile
-            <span className="text-primary" aria-hidden="true">
-              .
-            </span>
-          </h1>
-          <div className="flex items-center gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link href="/account/edit">
-                <Pencil className="size-4" aria-hidden="true" />
-                Edit
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Account settings"
-              title="Account settings"
-            >
-              <Link href="/account/settings">
-                <Settings className="size-5" aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-        </header>
+        <h1 id="profile-view-title" className="sr-only">
+          Profile
+        </h1>
+        <div className="flex items-center justify-end gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/account/edit">
+              <Pencil className="size-4" aria-hidden="true" />
+              Edit
+            </Link>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            aria-label="Account settings"
+            title="Account settings"
+          >
+            <Link href="/account/settings">
+              <Settings className="size-5" aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
 
         <div className="relative mx-auto aspect-square w-full max-w-[300px] overflow-hidden rounded-3xl bg-primary/8">
           {mainPhoto ? (

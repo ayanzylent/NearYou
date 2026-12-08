@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -21,7 +20,7 @@ import { useChatPages } from "./use-chat-pages";
 export type Direction = "incoming" | "outgoing";
 type Decision = "accept" | "decline" | "cancel";
 
-export function RequestsView({ direction }: { direction: Direction }) {
+export function InvitesView({ direction }: { direction: Direction }) {
   const page = useChatPages<Invitation>(`chat/invitations?direction=${direction}`);
   const { refresh } = useMemberSession();
   const router = useRouter();
@@ -44,10 +43,10 @@ export function RequestsView({ direction }: { direction: Direction }) {
       if (decision === "accept" && result.conversationId) {
         router.push(`/chats/${result.conversationId}`);
       } else {
-        setNotice(decision === "cancel" ? "Request cancelled." : "Request declined.");
+        setNotice(decision === "cancel" ? "Invite cancelled." : "Invite declined.");
       }
     } catch (problem) {
-      setError(requestError(problem, "Couldn’t update the request. Please try again."));
+      setError(requestError(problem, "Couldn’t update the invite. Please try again."));
       refresh();
     } finally {
       setPending(undefined);
@@ -63,32 +62,22 @@ export function RequestsView({ direction }: { direction: Direction }) {
 
   return (
     <section
-      aria-labelledby="requests-title"
+      aria-labelledby="invites-title"
       className="min-h-0 overflow-y-auto px-5 py-6 sm:px-6 lg:p-8"
     >
       <div className="mx-auto max-w-2xl">
-        <header className="mb-5 flex items-center gap-2">
-          <Button asChild size="icon" variant="ghost" className="lg:hidden">
-            <Link href="/chats" aria-label="Back to chats">
-              <ArrowLeft className="size-5" />
-            </Link>
-          </Button>
-          <h1 id="requests-title" className="text-[2rem]/tight font-semibold tracking-tight">
-            Chat requests
-          </h1>
-        </header>
-        <nav aria-label="Chat request folders" className="mb-5 flex gap-2">
+        <h1 id="invites-title" className="sr-only">
+          Invites
+        </h1>
+        <nav aria-label="Invite folders" className="mb-5 flex gap-2">
           <Button asChild variant={direction === "incoming" ? "default" : "outline"}>
-            <Link
-              href="/chats/requests"
-              aria-current={direction === "incoming" ? "page" : undefined}
-            >
+            <Link href="/invites" aria-current={direction === "incoming" ? "page" : undefined}>
               Incoming
             </Link>
           </Button>
           <Button asChild variant={direction === "outgoing" ? "default" : "outline"}>
             <Link
-              href="/chats/requests?direction=outgoing"
+              href="/invites?direction=outgoing"
               aria-current={direction === "outgoing" ? "page" : undefined}
             >
               Sent
@@ -97,12 +86,12 @@ export function RequestsView({ direction }: { direction: Direction }) {
         </nav>
         {!page.loaded && page.pending && (
           <p role="status" className="text-muted-foreground">
-            Loading requests…
+            Loading invites…
           </p>
         )}
         {page.error && (
           <div className="mb-4 grid justify-items-start gap-2">
-            <p role="alert">Couldn’t load requests.</p>
+            <p role="alert">Couldn’t load invites.</p>
             <Button variant="outline" onClick={page.retry} disabled={page.pending}>
               Try again
             </Button>
@@ -121,8 +110,8 @@ export function RequestsView({ direction }: { direction: Direction }) {
         {page.loaded && !invitations.length && (
           <p className="text-muted-foreground">
             {direction === "incoming"
-              ? "You have no incoming requests."
-              : "You have no pending sent requests."}
+              ? "You have no incoming invites."
+              : "You have no pending sent invites."}
           </p>
         )}
         <ul className="grid gap-3">
@@ -163,7 +152,7 @@ export function RequestsView({ direction }: { direction: Direction }) {
                   disabled={Boolean(pending)}
                   onClick={() => void decide(invitation, "cancel")}
                 >
-                  Cancel request
+                  Cancel invite
                 </Button>
               )}
               <div className="flex">

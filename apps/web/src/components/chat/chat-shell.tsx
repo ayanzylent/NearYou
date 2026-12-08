@@ -17,26 +17,16 @@ function Inbox({ active }: { active: string | null }) {
       aria-labelledby="chat-inbox-heading"
       className={`min-h-0 min-w-0 overflow-y-auto bg-background lg:border-r ${active ? "hidden lg:block" : ""}`}
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 px-5 pt-[max(1.75rem,env(safe-area-inset-top))] pb-6 sm:px-6 lg:pt-8">
-        <Heading id="chat-inbox-heading" className="text-[2rem]/tight font-semibold tracking-tight">
-          Chats
-          <span className="text-primary" aria-hidden="true">
-            .
-          </span>
-        </Heading>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/chats/requests" aria-current={active === "requests" ? "page" : undefined}>
-            Requests
-          </Link>
-        </Button>
-      </header>
+      <Heading id="chat-inbox-heading" className="sr-only">
+        Chats
+      </Heading>
       {!page.loaded && page.pending && (
-        <p role="status" className="px-5 text-muted-foreground">
+        <p role="status" className="px-5 pt-5 text-muted-foreground">
           Loading chats…
         </p>
       )}
       {page.error && (
-        <div className="grid justify-items-start gap-2 px-5 pb-4">
+        <div className="grid justify-items-start gap-2 px-5 pt-5 pb-4">
           <p role="alert">Couldn’t load chats.</p>
           <Button variant="outline" onClick={page.retry} disabled={page.pending}>
             Try again
@@ -44,14 +34,14 @@ function Inbox({ active }: { active: string | null }) {
         </div>
       )}
       {page.loaded && !page.items.length && (
-        <div className="grid justify-items-start gap-3 px-5 text-muted-foreground sm:px-6">
+        <div className="grid justify-items-start gap-3 px-5 pt-5 text-muted-foreground sm:px-6">
           <p>Accepted chat requests appear here.</p>
           <Button asChild variant="outline">
             <Link href="/discover">Discover members</Link>
           </Button>
         </div>
       )}
-      <ul aria-label="Conversations" className="space-y-1 px-2 pb-4 sm:px-3">
+      <ul aria-label="Conversations" className="space-y-1 px-2 pt-3 pb-4 sm:px-3">
         {page.items.map(({ id, peer, preview, state, unread }) => {
           const selected = active === id;
           return (

@@ -20,17 +20,33 @@ export function ReportDialog({
   targetUserId,
   conversationId,
   messageId,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: {
   targetUserId: string;
   conversationId?: string;
   messageId?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
   const label = messageId ? "Report message" : "Report profile";
+
+  function handleOpenChange(value: boolean) {
+    if (busy) return;
+    if (!isControlled) setInternalOpen(value);
+    controlledOnOpenChange?.(value);
+    if (!value) {
+      setError("");
+      setSent(false);
+    }
+  }
 
   async function report(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,42 +69,28 @@ export function ReportDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(value) => {
-        if (busy) return;
-        setOpen(value);
-        if (!value) {
-          setError("");
-          setSent(false);
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          title={label}
-          className="text-muted-foreground"
-        >
-          <Flag className="size-4" aria-hidden="true" />
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      {!isControlled && (
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={label}
+            title={label}
+            className="text-muted-foreground"
+          >
+            <Flag className="size-4" aria-hidden="true" />
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent>
         <DialogTitle>{sent ? "Report submitted" : label}</DialogTitle>
         {sent ? (
           <>
             <DialogDescription>Our moderation team will review your report.</DialogDescription>
             <DialogFooter>
-              <Button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  setSent(false);
-                }}
-              >
+              <Button type="button" onClick={() => handleOpenChange(false)}>
                 Done
               </Button>
             </DialogFooter>
@@ -116,7 +118,7 @@ export function ReportDialog({
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setOpen(false)}
+                onClick={() => handleOpenChange(false)}
               >
                 Cancel
               </Button>

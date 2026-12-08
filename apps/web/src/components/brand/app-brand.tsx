@@ -1,21 +1,22 @@
 import { appConstants } from "@nearyou/constants";
-import { Heart } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 const brandClasses =
-  "flex w-fit shrink-0 items-center gap-2.25 rounded-lg text-[1.5625rem]/[1.4] font-[650] tracking-[-0.08125rem] text-foreground";
+  "flex w-fit shrink-0 items-center gap-2.25 rounded-lg text-[1.5625rem]/[1.4] text-foreground";
 
-/** Renders the centralized brand icon mark (swap here when custom logo artwork is ready). */
-export function BrandMark({
-  className,
-  iconClassName,
-  strokeWidth = 2,
-}: {
-  className?: string;
-  iconClassName?: string;
-  strokeWidth?: number;
-}) {
+function splitBrandName(name: string) {
+  const parts = name
+    .trim()
+    .split(/(?=[A-Z])/)
+    .filter(Boolean);
+  if (parts.length <= 1) return { lead: name.trim(), accent: "" };
+  const accent = parts.pop() ?? "";
+  return { lead: parts.join(""), accent };
+}
+
+/** Renders the centralized Twin Embrace brand icon mark with fixed 34% squircle radius and 62% glyph ratio. */
+export function BrandMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
@@ -24,42 +25,84 @@ export function BrandMark({
       )}
       aria-hidden="true"
     >
-      <Heart className={cn("size-[19px]", iconClassName)} strokeWidth={strokeWidth} />
+      <svg className="size-[62%]!" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <line
+          x1="7.2"
+          y1="9.6"
+          x2="12"
+          y2="14.4"
+          stroke="currentColor"
+          strokeWidth="7.4"
+          strokeLinecap="round"
+          strokeOpacity="0.68"
+        />
+        <line
+          x1="16.8"
+          y1="9.6"
+          x2="12"
+          y2="14.4"
+          stroke="currentColor"
+          strokeWidth="7.4"
+          strokeLinecap="round"
+          strokeOpacity="0.68"
+        />
+      </svg>
     </span>
   );
 }
 
 /** Renders the centralized application wordmark derived from `appConstants.name`. */
 export function BrandWordmark({ className }: { className?: string }) {
+  const { lead, accent } = splitBrandName(appConstants.name);
   return (
-    <span className={className}>
-      {appConstants.name}
-      <span className="text-primary">.</span>
+    <span
+      className={cn(
+        "inline-block text-[1.5625rem]/[1.4] whitespace-nowrap text-foreground",
+        className,
+      )}
+    >
+      <span className="font-semibold tracking-[-0.04em]">{lead}</span>
+      {accent && (
+        <span className="ml-[0.04em] font-brand-serif font-medium italic tracking-[-0.01em] text-primary">
+          {accent}
+        </span>
+      )}
     </span>
   );
 }
 
-/** Full horizontal brand lockup for public and account-setup layouts. */
-export function AppBrand({ linkHome = false }: { linkHome?: boolean }) {
+/** Full horizontal brand lockup shared identically across public, onboarding, member, and staff layouts. */
+export function AppBrand({
+  linkHome = false,
+  href = "/",
+  ariaLabel = appConstants.homeAriaLabel,
+  className,
+}: {
+  linkHome?: boolean;
+  href?: string;
+  ariaLabel?: string;
+  className?: string;
+}) {
   const lockup = (
     <>
-      <BrandMark strokeWidth={2.2} />
+      <BrandMark />
       <BrandWordmark />
     </>
   );
 
-  return linkHome ? (
+  return linkHome || href !== "/" ? (
     <Link
       className={cn(
         brandClasses,
         "min-h-11 no-underline focus-visible:outline-2 focus-visible:outline-offset-[5px] focus-visible:outline-ring",
+        className,
       )}
-      href="/"
-      aria-label={appConstants.homeAriaLabel}
+      href={href}
+      aria-label={ariaLabel}
     >
       {lockup}
     </Link>
   ) : (
-    <div className={brandClasses}>{lockup}</div>
+    <div className={cn(brandClasses, className)}>{lockup}</div>
   );
 }

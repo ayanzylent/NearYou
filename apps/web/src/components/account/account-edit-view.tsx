@@ -78,11 +78,8 @@ export function AccountEditView() {
             )}
           </div>
           <div>
-            <h1 id="account-edit-title" className="text-[2rem]/tight font-semibold tracking-tight">
+            <h1 id="account-edit-title" className="text-xl font-semibold tracking-tight">
               Edit profile
-              <span className="text-primary" aria-hidden="true">
-                .
-              </span>
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Changes update live in Discover and your active conversations.

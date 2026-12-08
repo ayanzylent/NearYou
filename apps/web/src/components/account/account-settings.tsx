@@ -25,14 +25,8 @@ export function AccountSettings() {
             </Link>
           </Button>
           <div>
-            <h1
-              id="account-settings-title"
-              className="text-[2rem]/tight font-semibold tracking-tight"
-            >
+            <h1 id="account-settings-title" className="text-xl font-semibold tracking-tight">
               Account settings
-              <span className="text-primary" aria-hidden="true">
-                .
-              </span>
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Manage how you sign in, your active session, and account deletion.

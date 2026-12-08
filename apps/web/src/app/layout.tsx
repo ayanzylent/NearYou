@@ -1,12 +1,20 @@
 import { appConstants } from "@nearyou/constants";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Newsreader } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: "500",
+  style: "italic",
+  variable: "--font-newsreader",
   display: "swap",
 });
 
@@ -23,7 +31,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} has-[[data-account-layout]]:scrollbar-gutter-both`}
+      className={`${inter.variable} ${newsreader.variable} has-[[data-account-layout]]:scrollbar-gutter-both`}
     >
       <body>{children}</body>
     </html>

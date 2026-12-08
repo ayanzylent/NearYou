@@ -21,7 +21,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { BrandMark, BrandWordmark } from "@/components/brand/app-brand";
+import { AppBrand, BrandMark, BrandWordmark } from "@/components/brand/app-brand";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -271,22 +271,23 @@ function StaffSidebar({ user }: { user: StaffUser }) {
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
-      <SidebarHeader>
+      <SidebarHeader className="py-2">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip={appConstants.staffHomeTooltip}>
+            <SidebarMenuButton
+              size="lg"
+              asChild
+              tooltip={appConstants.staffHomeTooltip}
+              className="h-auto px-2 py-1 hover:bg-transparent active:bg-transparent"
+            >
               <Link
                 href="/staff/profile-reviews"
                 prefetch={false}
                 onClick={() => setOpenMobile(false)}
+                className="gap-2.25! text-foreground"
               >
-                <BrandMark className="size-8 rounded-xl" iconClassName="size-4" strokeWidth={2.2} />
-                <div className="grid flex-1 text-left leading-tight">
-                  <BrandWordmark className="truncate text-base font-semibold tracking-tight" />
-                  <span className="truncate text-xs text-muted-foreground">
-                    {roleLabel(user.role)} console
-                  </span>
-                </div>
+                <BrandMark className="group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:rounded-[0.6875rem]" />
+                <BrandWordmark className="text-[1.5625rem]! group-data-[collapsible=icon]:hidden" />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -404,6 +405,11 @@ export function StaffShell({
               <div className="flex min-w-0 items-center gap-2">
                 <SidebarTrigger className="-ml-1 shrink-0" />
                 <Separator orientation="vertical" className="mr-1 h-4 shrink-0" />
+                <AppBrand
+                  href="/staff/profile-reviews"
+                  ariaLabel={appConstants.staffHomeTooltip}
+                  className="md:hidden"
+                />
                 <Breadcrumb className="min-w-0">
                   <BreadcrumbList className="flex-nowrap">
                     {crumbs.map((crumb, index) => {

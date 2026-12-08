@@ -13,6 +13,7 @@ export const config = {
     "/suspended/:path*",
     "/banned/:path*",
     "/discover/:path*",
+    "/invites/:path*",
     "/chats/:path*",
     "/account/:path*",
     "/staff/:path*",

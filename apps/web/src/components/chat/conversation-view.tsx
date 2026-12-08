@@ -17,37 +17,17 @@ import {
 import { ChatAvatar } from "./chat-avatar";
 import { ConversationActions } from "./conversation-actions";
 import { MessageComposer } from "./message-composer";
-import { ReportDialog } from "./report-dialog";
 import { useConversation } from "./use-conversation";
 
-function MessageBubble({
-  message,
-  peerId,
-  peerName,
-  conversationId,
-}: {
-  message: Message;
-  peerId: string;
-  peerName: string;
-  conversationId: string;
-}) {
+function MessageBubble({ message, peerName }: { message: Message; peerName: string }) {
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${message.mine ? "items-end" : "items-start"}`}>
       <span className="sr-only">{message.mine ? "You" : peerName}:</span>
-      <div className="flex min-w-0 max-w-[95%] items-start gap-1 sm:max-w-[80%]">
-        <p
-          className={`min-w-0 rounded-2xl px-3.5 py-2.5 text-base leading-relaxed wrap-anywhere whitespace-pre-wrap ${message.mine ? "rounded-br-md bg-primary/15" : "rounded-bl-md bg-muted"}`}
-        >
-          {message.text}
-        </p>
-        {!message.mine && (
-          <ReportDialog
-            targetUserId={peerId}
-            conversationId={conversationId}
-            messageId={message.id}
-          />
-        )}
-      </div>
+      <p
+        className={`min-w-0 max-w-[95%] rounded-2xl px-3.5 py-2.5 text-base leading-relaxed wrap-anywhere whitespace-pre-wrap sm:max-w-[80%] ${message.mine ? "rounded-br-md bg-primary/15" : "rounded-bl-md bg-muted"}`}
+      >
+        {message.text}
+      </p>
       <time dateTime={message.createdAt} className="px-1 text-xs text-muted-foreground">
         {chatTime(message.createdAt)}
       </time>
@@ -73,7 +53,7 @@ function Reconnect({ conversation, refresh }: { conversation: Conversation; refr
       );
       requestId.current = undefined;
     } catch (problem) {
-      setError(requestError(problem, "Couldn’t send the request. Please try again."));
+      setError(requestError(problem, "Couldn’t send the invite. Please try again."));
     } finally {
       setPending(false);
       refresh();
@@ -88,18 +68,18 @@ function Reconnect({ conversation, refresh }: { conversation: Conversation; refr
           <Link
             href={
               conversation.pendingRequest === "incoming"
-                ? "/chats/requests"
-                : "/chats/requests?direction=outgoing"
+                ? "/invites"
+                : "/invites?direction=outgoing"
             }
           >
             {conversation.pendingRequest === "incoming"
-              ? "View incoming request"
-              : "View sent request"}
+              ? "View incoming invite"
+              : "View sent invite"}
           </Link>
         </Button>
       ) : (
         <Button size="sm" variant="outline" disabled={pending} onClick={() => void invite()}>
-          {pending ? "Sending…" : "Send a new request"}
+          {pending ? "Sending…" : "Send a new invite"}
         </Button>
       )}
       {error && (
@@ -295,12 +275,7 @@ export function ConversationView({ id }: { id: string }) {
                       </span>
                     </p>
                   )}
-                  <MessageBubble
-                    message={message}
-                    peerId={peer.id}
-                    peerName={peer.name}
-                    conversationId={id}
-                  />
+                  <MessageBubble message={message} peerName={peer.name} />
                 </li>
               );
             })}
