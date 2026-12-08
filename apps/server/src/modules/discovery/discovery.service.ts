@@ -8,17 +8,22 @@ import {
   calendarDate,
   type ChatMember,
   memberAge,
+  signGalleryPhotos,
   signProfilePhotos,
 } from "../../lib/member-eligibility.js";
 import type { MediaStore } from "../../lib/storage.js";
-import type { Constants } from "../../plugins/constants.plugin.js";
+import type { Constants, Gender, Interest } from "../../plugins/constants.plugin.js";
 
 type Relation = "available" | "incoming" | "outgoing" | "active";
 
 type DiscoverCandidate = {
   _id: string;
-  bio?: string;
-  profilePicture?: mongoose.Types.ObjectId;
+  bio?: string | null;
+  gender?: Gender | null;
+  relationshipIntention?: Constants["profile"]["intentions"][number] | null;
+  interests?: Interest[];
+  profilePicture?: mongoose.Types.ObjectId | null;
+  media?: mongoose.Types.ObjectId[];
   name: string;
   dateOfBirth: string;
   conversation?: { _id: mongoose.Types.ObjectId; state: string; pendingInviteId?: mongoose.Types.ObjectId };
@@ -100,7 +105,11 @@ export async function listDiscover(
     {
       $project: {
         bio: 1,
+        gender: 1,
+        relationshipIntention: 1,
+        interests: 1,
         profilePicture: 1,
+        media: 1,
         name: "$user.name",
         dateOfBirth: "$user.dateOfBirth",
         conversation: 1,
@@ -109,21 +118,31 @@ export async function listDiscover(
     },
   ]);
   const page = candidates.slice(0, limit);
-  const photos = await signProfilePhotos(
-    page.map(({ _id, profilePicture }) => ({ id: _id, profilePicture })),
-    storage,
-  );
+  const [photos, galleries] = await Promise.all([
+    signProfilePhotos(
+      page.map(({ _id, profilePicture }) => ({ id: _id, profilePicture })),
+      storage,
+    ),
+    signGalleryPhotos(
+      page.map(({ _id, media }) => ({ id: _id, media })),
+      storage,
+    ),
+  ]);
   return {
     items: page.map((candidate) => {
       const {
         _id: id,
         bio,
+        gender,
+        relationshipIntention,
+        interests,
         name,
         dateOfBirth,
         invitation,
         conversation,
       } = candidate;
       const photo = photos.get(id);
+      const candidatePhotos = [...(photo ? [photo] : []), ...(galleries.get(id) ?? [])];
       let relation: Relation = "available";
       if (conversation?.state === "active") relation = "active";
       else if (invitation) relation = invitation.senderId === viewer.id ? "outgoing" : "incoming";
@@ -131,9 +150,13 @@ export async function listDiscover(
         id,
         name,
         age: memberAge(dateOfBirth, today),
-        bio,
+        bio: bio ?? undefined,
+        gender: gender ?? undefined,
+        relationshipIntention: relationshipIntention ?? undefined,
+        interests: interests ?? [],
         photoUrl: photo?.url,
         photoExpiresAt: photo?.expiresAt,
+        photos: candidatePhotos,
         relation,
         invitationId: invitation?._id.toHexString(),
         conversationId: relation === "active" ? conversation?._id.toHexString() : undefined,

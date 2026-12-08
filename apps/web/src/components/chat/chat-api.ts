@@ -2,6 +2,9 @@ import {
   type ChatConnectionState,
   type ChatInviteState,
   displayTimeZone,
+  type Gender,
+  type Intention,
+  type Interest,
 } from "@nearyou/constants";
 import { ApiError, approvedMemberApi, membershipChanged } from "@/lib/member-api";
 
@@ -28,9 +31,14 @@ export type MessagePage = { items: Message[]; hasMore: boolean; clearedThroughSe
 export type SentMessage = Pick<Message, "id" | "seq" | "createdAt">;
 
 export type Page<T> = { items: T[]; nextCursor?: string | null };
+export type CandidatePhoto = { url: string; expiresAt: string };
 export type Candidate = Peer & {
   age: number;
   bio?: string;
+  gender?: Gender;
+  relationshipIntention?: Intention;
+  interests?: Interest[];
+  photos?: CandidatePhoto[];
   relation: "available" | "incoming" | "outgoing" | "active";
   invitationId?: string;
   conversationId?: string;

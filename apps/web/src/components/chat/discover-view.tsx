@@ -1,117 +1,85 @@
 "use client";
 
-import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { jsonMutation } from "@/lib/member-api";
-import { type Candidate, chatApi, requestError } from "./chat-api";
-import { ChatAvatar } from "./chat-avatar";
+import type { Candidate } from "./chat-api";
+import { DiscoverCard } from "./discover-card";
 import { useMemberSession } from "./member-session";
-import { ReportDialog } from "./report-dialog";
 import { useChatPages } from "./use-chat-pages";
 
 export function DiscoverView() {
   const page = useChatPages<Candidate>("discover");
   const { refresh } = useMemberSession();
-  const [sending, setSending] = useState<string>();
-  const [error, setError] = useState("");
-  const attempts = useRef(new Map<string, string>());
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
 
-  async function invite(recipientId: string) {
-    const clientRequestId = attempts.current.get(recipientId) ?? crypto.randomUUID();
-    attempts.current.set(recipientId, clientRequestId);
-    setSending(recipientId);
-    setError("");
-    try {
-      await chatApi("invitations", jsonMutation("POST", { recipientId, clientRequestId }));
-      attempts.current.delete(recipientId);
-      refresh();
-      page.retry();
-    } catch (problem) {
-      setError(requestError(problem, "Couldn’t send the invite. Please try again."));
-    } finally {
-      setSending(undefined);
+  const unseen = page.items.filter((candidate) => !dismissedIds.includes(candidate.id));
+  const current = unseen[0];
+  const next = unseen[1];
+
+  useEffect(() => {
+    if (page.loaded && page.hasMore && !page.pending && unseen.length <= 3) {
+      page.loadMore();
     }
+  }, [page, unseen.length]);
+
+  function dismiss(id: string) {
+    setDismissedIds((previous) => (previous.includes(id) ? previous : [...previous, id]));
+  }
+
+  function resetDeck() {
+    setDismissedIds([]);
+    page.retry();
   }
 
   return (
-    <section aria-labelledby="discover-title" className="min-h-0 overflow-y-auto p-5 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-4xl">
-        <h1 id="discover-title" className="sr-only">
-          Discover
-        </h1>
-        {error && (
-          <p role="alert" className="mb-4 text-sm text-destructive">
-            {error}
+    <section
+      aria-labelledby="discover-title"
+      className="flex min-h-0 flex-col items-center justify-center overflow-hidden p-3 sm:p-5 lg:p-6"
+    >
+      <h1 id="discover-title" className="sr-only">
+        Discover
+      </h1>
+
+      {!page.loaded && page.pending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading members…
+        </p>
+      )}
+
+      {page.error && !current && (
+        <div className="grid justify-items-center gap-3 text-center">
+          <p role="alert" className="text-sm">
+            Couldn’t load members.
           </p>
-        )}
-        {!page.loaded && page.pending && (
-          <p role="status" className="text-muted-foreground">
-            Loading members…
-          </p>
-        )}
-        {page.error && (
-          <div className="mb-4 grid justify-items-start gap-2">
-            <p role="alert">Couldn’t load members.</p>
-            <Button variant="outline" onClick={page.retry} disabled={page.pending}>
-              Try again
-            </Button>
-          </div>
-        )}
-        {page.loaded && !page.items.length && (
-          <p className="text-muted-foreground">No members are available right now.</p>
-        )}
-        <ul className="grid gap-4 md:grid-cols-2">
-          {page.items.map((candidate) => (
-            <li key={candidate.id} className="flex flex-col gap-4 rounded-2xl border p-4">
-              <div className="flex items-center gap-3">
-                <ChatAvatar peer={candidate} />
-                <h2 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">
-                  {candidate.name}, {candidate.age}
-                </h2>
-                <ReportDialog targetUserId={candidate.id} />
-              </div>
-              {candidate.bio && (
-                <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-                  {candidate.bio}
-                </p>
-              )}
-              <div className="mt-auto">
-                {candidate.relation === "active" && candidate.conversationId ? (
-                  <Button asChild variant="outline">
-                    <Link href={`/chats/${candidate.conversationId}`}>Open chat</Link>
-                  </Button>
-                ) : candidate.relation === "incoming" ? (
-                  <Button asChild variant="outline">
-                    <Link href="/invites">View invite</Link>
-                  </Button>
-                ) : candidate.relation === "outgoing" ? (
-                  <Button asChild variant="outline">
-                    <Link href="/invites?direction=outgoing">Invite sent</Link>
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={() => void invite(candidate.id)}
-                    disabled={Boolean(sending) || page.pending}
-                  >
-                    {sending === candidate.id ? "Sending…" : "Invite to chat"}
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {page.hasMore && (
-          <Button
-            variant="outline"
-            className="mt-5"
-            onClick={page.loadMore}
-            disabled={page.pending}
-          >
-            Load more
+          <Button variant="outline" onClick={page.retry} disabled={page.pending}>
+            Try again
           </Button>
-        )}
-      </div>
+        </div>
+      )}
+
+      {page.loaded && !page.error && !current && (
+        <div className="w-full max-w-[350px] rounded-3xl border bg-card p-8 text-center">
+          <p className="text-base font-semibold">No more profiles right now</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Check back later for new people nearby.
+          </p>
+          {dismissedIds.length > 0 && (
+            <Button onClick={resetDeck} disabled={page.pending} className="mt-5 rounded-full">
+              Start over
+            </Button>
+          )}
+        </div>
+      )}
+
+      {current && (
+        <DiscoverCard
+          key={current.id}
+          candidate={current}
+          nextCandidate={next}
+          onSwipe={() => dismiss(current.id)}
+          onExpiredPhoto={refresh}
+        />
+      )}
     </section>
   );
 }

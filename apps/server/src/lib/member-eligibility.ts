@@ -94,6 +94,25 @@ export type PeerSummary = {
   photoExpiresAt?: string;
 };
 
+export type SignedPhotoView = {
+  url: string;
+  expiresAt: string;
+};
+
+async function loadAttachedOwnersByAssetId(
+  ids: readonly Types.ObjectId[],
+  kind: "profile" | "gallery",
+  session?: ClientSession,
+) {
+  if (!ids.length) return new Map<string, string>();
+  const attached = await MediaAsset.find(
+    { _id: { $in: ids }, kind, state: "attached" },
+    { _id: 1, ownerId: 1 },
+    { session },
+  ).lean();
+  return new Map(attached.map((asset) => [asset._id.toHexString(), asset.ownerId] as const));
+}
+
 export async function signProfilePhotos(
   owners: ReadonlyArray<{ id: string; profilePicture?: Types.ObjectId | null }>,
   storage: MediaStore,
@@ -102,28 +121,42 @@ export async function signProfilePhotos(
   const withPhoto = owners.flatMap((entry) =>
     entry.profilePicture ? [{ id: entry.id, photoId: entry.profilePicture }] : [],
   );
-  if (!withPhoto.length) return new Map<string, { url: string; expiresAt: string }>();
-  const attached = await MediaAsset.find(
-    {
-      _id: { $in: withPhoto.map(({ photoId }) => photoId) },
-      kind: "profile",
-      state: "attached",
-    },
-    { _id: 1, ownerId: 1 },
-    { session },
-  ).lean();
-  const attachedByOwner = new Map(
-    attached.map((asset) => [asset.ownerId, asset._id.toHexString()] as const),
+  if (!withPhoto.length) return new Map<string, SignedPhotoView>();
+  const attachedOwners = await loadAttachedOwnersByAssetId(
+    withPhoto.map(({ photoId }) => photoId),
+    "profile",
+    session,
   );
   const now = clock.now();
   const entries = await Promise.all(
     withPhoto.map(async ({ id, photoId }) => {
-      if (attachedByOwner.get(id) !== photoId.toHexString()) return null;
+      if (attachedOwners.get(photoId.toHexString()) !== id) return null;
       const signed = await signMediaView(storage, photoId, "profile", now);
       return [id, { url: signed.url, expiresAt: signed.expiresAt }] as const;
     }),
   );
   return new Map(entries.filter((entry) => entry !== null));
+}
+
+export async function signGalleryPhotos(
+  owners: ReadonlyArray<{ id: string; media?: readonly Types.ObjectId[] }>,
+  storage: MediaStore,
+  session?: ClientSession,
+): Promise<Map<string, SignedPhotoView[]>> {
+  const allIds = owners.flatMap((owner) => owner.media ?? []);
+  if (!allIds.length) return new Map();
+  const attachedOwners = await loadAttachedOwnersByAssetId(allIds, "gallery", session);
+  const now = clock.now();
+  const entries = await Promise.all(
+    owners.map(async ({ id, media = [] }) => {
+      const validIds = media.filter((photoId) => attachedOwners.get(photoId.toHexString()) === id);
+      const signed = await Promise.all(
+        validIds.map((photoId) => signMediaView(storage, photoId, "gallery", now)),
+      );
+      return [id, signed.map(({ url, expiresAt }) => ({ url, expiresAt }))] as const;
+    }),
+  );
+  return new Map(entries);
 }
 
 export async function loadChatMember(
