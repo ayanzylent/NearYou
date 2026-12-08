@@ -100,19 +100,18 @@ Copy-Item apps/web/.env.example apps/web/.env.local
 Copy-Item apps/server/.env.example apps/server/.env
 ```
 
-| App    | Variable              | Default                 | Purpose                             |
-| ------ | --------------------- | ----------------------- | ----------------------------------- |
-| Web    | `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:3001` | API base URL for the health preview |
-| Web    | `API_INTERNAL_URL`    | `http://127.0.0.1:3001` | Fastify origin reachable by Next.js |
-| Server | `HOST`                | `127.0.0.1`             | Address on which Fastify listens    |
-| Server | `PORT`                | `3001`                  | API port                            |
-| Server | `WEB_ORIGIN`          | `http://localhost:3000` | Web origin allowed by browser CORS  |
+| App    | Variable           | Default                 | Purpose                             |
+| ------ | ------------------ | ----------------------- | ----------------------------------- |
+| Web    | `API_INTERNAL_URL` | `http://127.0.0.1:3001` | Fastify origin reachable by Next.js |
+| Server | `HOST`             | `127.0.0.1`             | Address on which Fastify listens    |
+| Server | `PORT`             | `3001`                  | API port                            |
+| Server | `WEB_ORIGIN`       | `http://localhost:3000` | Web origin allowed by browser CORS  |
 
-Restart development processes after environment changes. Next.js embeds `NEXT_PUBLIC_API_URL` into browser assets at build time, so rebuild the web app when changing it for production. Variables prefixed with `NEXT_PUBLIC_` are public; do not put secrets in them.
+Restart development processes after environment changes. Next.js evaluates `API_INTERNAL_URL` in `next.config.ts` when building and serving rewrites, so rebuild the web app when changing it for production.
 
 The API validates the complete startup environment with `@fastify/env` before listening. The server scripts run from `apps/server`, where Fastify loads `.env` by default. Process environment variables take precedence. If you invoke Node directly, run it from `apps/server` to load that file. `PORT` must be an integer from 1 to 65535. `WEB_ORIGIN` is the public HTTP(S) origin used by the browser and Google sign-in. It has no credentials, path, or query.
 
-For access from another device or a container, set an appropriate `HOST`, point `NEXT_PUBLIC_API_URL` to an API address reachable by that browser, and set `WEB_ORIGIN` to the actual web origin.
+For access from another device or a container, set an appropriate `HOST`, point `API_INTERNAL_URL` to the Fastify origin reachable by Next.js if it is not `http://127.0.0.1:3001`, and set `WEB_ORIGIN` to the actual web origin.
 
 ## API
 
