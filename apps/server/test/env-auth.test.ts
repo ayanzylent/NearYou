@@ -9,6 +9,7 @@ import { createAuthOptions } from "../src/plugins/auth.plugin.js";
 import { constantsPlugin } from "../src/plugins/constants.plugin.js";
 import {
   envOptions,
+  normalizeAndValidateEnv,
   parseCookieDomain,
   parseOriginList,
   validateCookieDomainCompatibility,
@@ -40,9 +41,10 @@ test("parseOriginList and parseCookieDomain validate multi-origin WEB_ORIGIN and
   assert.equal(parseCookieDomain(undefined), undefined);
   assert.equal(parseCookieDomain("   "), undefined);
   assert.equal(parseCookieDomain("Example.COM "), "example.com");
-  assert.throws(() => parseCookieDomain(".example.com"));
-  assert.throws(() => parseCookieDomain("localhost"));
-  assert.throws(() => parseCookieDomain("https://example.com"));
+  assert.equal(parseCookieDomain(".Example.COM"), "example.com");
+  assert.throws(() => parseCookieDomain("..example.com"), /Invalid COOKIE_DOMAIN/);
+  assert.throws(() => parseCookieDomain("localhost"), /Invalid COOKIE_DOMAIN/);
+  assert.throws(() => parseCookieDomain("https://example.com"), /Invalid COOKIE_DOMAIN/);
 
   validateCookieDomainCompatibility(
     ["https://example.com", "https://app.example.com"],
@@ -74,9 +76,10 @@ test("envOptions validates API_ORIGIN, multi-origin WEB_ORIGIN, and optional COO
     data: validEnvData({
       WEB_ORIGIN: "https://example.com,https://app.example.com",
       API_ORIGIN: "https://api.example.com",
-      COOKIE_DOMAIN: "example.com",
+      COOKIE_DOMAIN: ".example.com",
     }),
   });
+  normalizeAndValidateEnv(app.env);
   assert.equal(app.env.API_ORIGIN, "https://api.example.com");
   assert.deepEqual(parseOriginList(app.env.WEB_ORIGIN), [
     "https://example.com",
@@ -84,6 +87,18 @@ test("envOptions validates API_ORIGIN, multi-origin WEB_ORIGIN, and optional COO
   ]);
   assert.equal(app.env.COOKIE_DOMAIN, "example.com");
   await app.close();
+
+  const invalidCookieApp = Fastify();
+  invalidCookieApp.setValidatorCompiler(TypeBoxValidatorCompiler);
+  await invalidCookieApp.register(fastifyEnv, {
+    ...envOptions,
+    dotenv: false,
+    data: validEnvData({
+      COOKIE_DOMAIN: "localhost",
+    }),
+  });
+  assert.throws(() => normalizeAndValidateEnv(invalidCookieApp.env), /Invalid COOKIE_DOMAIN/);
+  await invalidCookieApp.close();
 
   const defaultsApp = Fastify();
   defaultsApp.setValidatorCompiler(TypeBoxValidatorCompiler);

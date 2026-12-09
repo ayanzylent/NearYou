@@ -34,12 +34,13 @@ export function parseCookieDomain(value?: string): string | undefined {
   if (!value) return undefined;
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return undefined;
-  if (!cookieDomainPattern.test(trimmed)) {
+  const normalized = trimmed.startsWith(".") ? trimmed.slice(1) : trimmed;
+  if (!normalized || !cookieDomainPattern.test(normalized)) {
     throw new Error(
-      `Invalid COOKIE_DOMAIN "${value}". Provide a bare parent domain such as "yourdomain.com".`,
+      `Invalid COOKIE_DOMAIN "${value}". Provide a domain such as "yourdomain.com" (without scheme, path, or port), or leave COOKIE_DOMAIN unset for localhost.`,
     );
   }
-  return trimmed;
+  return normalized;
 }
 
 export function validateCookieDomainCompatibility(
@@ -65,7 +66,7 @@ const schema = Type.Object({
   PORT: Type.Integer({ minimum: 1, maximum: 65535, default: 3001 }),
   WEB_ORIGIN: Type.String({ format: "http-origin-list", default: "http://localhost:3000" }),
   API_ORIGIN: Type.String({ format: "http-origin", default: "http://localhost:3001" }),
-  COOKIE_DOMAIN: Type.Optional(Type.String({ format: "cookie-domain" })),
+  COOKIE_DOMAIN: Type.Optional(Type.String()),
   MONGODB_URI: Type.String({ pattern: "^mongodb(?:\\+srv)?://[^\\s/?#]+/[^\\s/?#]+(?:\\?|$)" }),
   BETTER_AUTH_SECRET: Type.String({ minLength: 32, pattern: "\\S" }),
   GOOGLE_CLIENT_ID: requiredText,
@@ -98,25 +99,26 @@ export const envOptions: FastifyEnvOptions = {
           return (
             entries.length > 0 && entries.every((entry) => parseHttpOrigin(entry) !== undefined)
           );
-        })
-        .addFormat("cookie-domain", (value: string) => {
-          const trimmed = value.trim();
-          return trimmed === "" || cookieDomainPattern.test(trimmed);
         });
     },
   },
 };
 
+export function normalizeAndValidateEnv(env: Env): Env {
+  const cookieDomain = parseCookieDomain(env.COOKIE_DOMAIN);
+  env.COOKIE_DOMAIN = cookieDomain;
+  validateCookieDomainCompatibility(
+    parseOriginList(env.WEB_ORIGIN),
+    new URL(env.API_ORIGIN.trim()).origin,
+    cookieDomain,
+  );
+  return env;
+}
+
 export const envPlugin = fp(
   async function envPlugin(app) {
     await app.register(fastifyEnv, envOptions);
-    const cookieDomain = parseCookieDomain(app.env.COOKIE_DOMAIN);
-    app.env.COOKIE_DOMAIN = cookieDomain;
-    validateCookieDomainCompatibility(
-      parseOriginList(app.env.WEB_ORIGIN),
-      new URL(app.env.API_ORIGIN.trim()).origin,
-      cookieDomain,
-    );
+    normalizeAndValidateEnv(app.env);
   },
   { name: "env" },
 );
