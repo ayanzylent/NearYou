@@ -1,4 +1,5 @@
 import { appConstants } from "@nearyou/constants";
+import { apiUrl } from "./api-origin.ts";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -14,7 +15,11 @@ export class ApiError extends Error {
 type ApiResult<T> = { success: true; data: T } | { success: false; error: string };
 
 export async function memberApi<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, { ...options, cache: "no-store" });
+  const response = await fetch(apiUrl(`/api/v1/${path}`), {
+    ...options,
+    credentials: "include",
+    cache: "no-store",
+  });
   const result: ApiResult<T> | undefined = await response.json().catch(() => undefined);
   if (!response.ok || !result?.success) {
     throw new ApiError(response.status, result?.success === false ? result.error : "UNAVAILABLE");

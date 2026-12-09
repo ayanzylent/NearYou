@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { accountHomePath } from "@/lib/account-routes";
+import { wsUrl } from "@/lib/api-origin";
 import { authClient } from "@/lib/auth-client";
 import { ApiError, memberApi } from "@/lib/member-api";
 import { membershipChanged } from "./chat-api";
@@ -61,8 +62,7 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
     let reconnect: number | undefined;
     let refreshTimer: number | undefined;
     let stopped = false;
-    const address = new URL("/api/v1/chat/events", window.location.href);
-    address.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const address = wsUrl("/api/v1/chat/events");
 
     function refreshVisible() {
       if (document.visibilityState !== "visible") return;

@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import mongoose from "mongoose";
 import { ApiError } from "../lib/http.js";
 import { authenticate } from "../middleware/auth.middleware.js";
+import { parseOriginList } from "../plugins/env.plugin.js";
 import { accountRoutes } from "./account/account.route.js";
 import { accountModerationRoutes } from "./account-moderation/account-moderation.route.js";
 import { chatRoutes } from "./chat/chat.route.js";
@@ -20,9 +21,9 @@ declare module "fastify" {
 }
 
 export async function registerRoutes(app: FastifyInstance) {
-  const webOrigin = new URL(app.env.WEB_ORIGIN).origin;
+  const allowedOrigins = new Set(parseOriginList(app.env.WEB_ORIGIN));
   app.addHook("onRequest", async ({ headers, method, routeOptions, url }) => {
-    if (headers.origin === webOrigin) return;
+    if (headers.origin && allowedOrigins.has(headers.origin)) return;
     const apiWrite =
       url.startsWith("/api/v1/") && ["POST", "PUT", "PATCH", "DELETE"].includes(method);
     if (apiWrite || routeOptions.config.requireOrigin) throw new ApiError(403, "ORIGIN_FORBIDDEN");

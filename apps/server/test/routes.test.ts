@@ -2,27 +2,31 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import cors from "@fastify/cors";
 import { registerAjvFormats, TypeBoxValidatorCompiler } from "@fastify/type-provider-typebox";
 import websocket from "@fastify/websocket";
 import Fastify from "fastify";
+import { createCorsOptions } from "../src/app.js";
 import { registerRoutes } from "../src/modules/index.js";
 import type { SessionUser } from "../src/plugins/auth.plugin.js";
 import { constantsPlugin } from "../src/plugins/constants.plugin.js";
+import { parseOriginList } from "../src/plugins/env.plugin.js";
 import { errorHandlerPlugin } from "../src/plugins/error-handler.plugin.js";
 
 const webOrigin = "http://localhost:3000";
 const validObjectId = "507f1f77bcf86cd799439011";
 
-async function createRouteTestApp() {
+async function createRouteTestApp(configuredOrigins = webOrigin) {
   const app = Fastify();
   registerAjvFormats();
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
   await app.register(constantsPlugin);
-  app.decorate("env", { WEB_ORIGIN: webOrigin } as typeof app.env);
+  app.decorate("env", { WEB_ORIGIN: configuredOrigins } as typeof app.env);
   await app.register(errorHandlerPlugin);
   await app.register(websocket, {
     options: { maxPayload: app.constants.chat.socketMaxPayloadBytes, perMessageDeflate: false },
   });
+  await app.register(cors, createCorsOptions(parseOriginList(configuredOrigins)));
   app.decorate("authApi", {
     async getSession({ headers }: { headers: Headers }) {
       const claim = headers.get("x-test-auth");
@@ -288,4 +292,81 @@ test("server modules follow 4-file feature layout and decouple discovery and med
   assert.equal(onboardingService.includes("loadUploadDraft"), false);
   assert.equal(onboardingService.includes("attachUpload"), false);
   assert.equal(httpLib.includes("sendPrivateImage"), false);
+});
+
+test("CORS preflight and API origin guards support multiple configured UI origins across all write methods", async () => {
+  const app = await createRouteTestApp("https://example.com, https://app.example.com");
+
+  for (const allowedOrigin of ["https://example.com", "https://app.example.com"]) {
+    for (const method of ["PUT", "PATCH", "DELETE", "POST"]) {
+      const preflight = await app.inject({
+        method: "OPTIONS",
+        url: "/api/v1/account/details",
+        headers: {
+          origin: allowedOrigin,
+          "access-control-request-method": method,
+          "access-control-request-headers": "content-type,if-match",
+        },
+      });
+      assert.equal(
+        preflight.statusCode,
+        204,
+        `${method} preflight should succeed for ${allowedOrigin}`,
+      );
+      assert.equal(preflight.headers["access-control-allow-origin"], allowedOrigin);
+      assert.equal(preflight.headers["access-control-allow-credentials"], "true");
+      assert.ok(String(preflight.headers["access-control-allow-methods"]).includes(method));
+      assert.equal(preflight.headers["access-control-allow-headers"], "content-type,if-match");
+    }
+
+    const allowedWrite = await app.inject({
+      method: "PUT",
+      url: "/api/v1/account/details",
+      headers: {
+        origin: allowedOrigin,
+        "x-test-auth": `${validObjectId}:member:approved`,
+        "content-type": "application/json",
+      },
+      payload: {},
+    });
+    assert.equal(allowedWrite.statusCode, 400);
+    assert.equal(allowedWrite.headers["access-control-allow-origin"], allowedOrigin);
+    assert.equal(allowedWrite.headers["access-control-allow-credentials"], "true");
+  }
+
+  const disallowedPreflight = await app.inject({
+    method: "OPTIONS",
+    url: "/api/v1/account/details",
+    headers: {
+      origin: "https://evil.example.com",
+      "access-control-request-method": "PUT",
+    },
+  });
+  assert.equal(disallowedPreflight.headers["access-control-allow-origin"], undefined);
+
+  const disallowedWrite = await app.inject({
+    method: "PUT",
+    url: "/api/v1/account/details",
+    headers: {
+      origin: "https://evil.example.com",
+      "x-test-auth": `${validObjectId}:member:approved`,
+      "content-type": "application/json",
+    },
+    payload: {},
+  });
+  assert.equal(disallowedWrite.statusCode, 403);
+  assert.equal(disallowedWrite.json().error, "ORIGIN_FORBIDDEN");
+
+  const disallowedSocket = await app.inject({
+    method: "GET",
+    url: "/api/v1/chat/events",
+    headers: {
+      origin: "https://evil.example.com",
+      "x-test-auth": `${validObjectId}:member:approved`,
+    },
+  });
+  assert.equal(disallowedSocket.statusCode, 403);
+  assert.equal(disallowedSocket.json().error, "ORIGIN_FORBIDDEN");
+
+  await app.close();
 });

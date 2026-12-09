@@ -1,18 +1,23 @@
 import type { NextConfig } from "next";
 
+function validatePublicApiUrl() {
+  const raw = process.env.NEXT_PUBLIC_API_URL;
+  if (!raw) {
+    if (process.env.VERCEL) {
+      throw new Error("NEXT_PUBLIC_API_URL is required for Vercel builds.");
+    }
+    return;
+  }
+  const url = URL.parse(raw.trim());
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.href !== `${url.origin}/`) {
+    throw new Error("NEXT_PUBLIC_API_URL must be an HTTP or HTTPS origin.");
+  }
+}
+
+validatePublicApiUrl();
+
 const nextConfig: NextConfig = {
   devIndicators: false,
-  async rewrites() {
-    const api = new URL(process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001");
-    if (!["http:", "https:"].includes(api.protocol) || api.href !== `${api.origin}/`) {
-      throw new Error("API_INTERNAL_URL must be an HTTP or HTTPS origin.");
-    }
-    return [
-      { source: "/api/auth/:path*", destination: `${api.origin}/api/auth/:path*` },
-      { source: "/api/v1/:path*", destination: `${api.origin}/api/v1/:path*` },
-      { source: "/health/ready", destination: `${api.origin}/health/ready` },
-    ];
-  },
 };
 
 export default nextConfig;

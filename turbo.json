@@ -9,7 +9,9 @@
         "HOST",
         "PORT",
         "WEB_ORIGIN",
-        "API_INTERNAL_URL",
+        "API_ORIGIN",
+        "COOKIE_DOMAIN",
+        "NEXT_PUBLIC_API_URL",
         "MONGODB_*",
         "BETTER_AUTH_SECRET",
         "GOOGLE_CLIENT_*",
@@ -20,7 +22,7 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
-      "env": ["API_INTERNAL_URL"]
+      "env": ["NEXT_PUBLIC_API_URL"]
     },
     "start": {
       "cache": false,
@@ -29,7 +31,9 @@
         "HOST",
         "PORT",
         "WEB_ORIGIN",
-        "API_INTERNAL_URL",
+        "API_ORIGIN",
+        "COOKIE_DOMAIN",
+        "NEXT_PUBLIC_API_URL",
         "RENDER_EXTERNAL_URL",
         "MONGODB_*",
         "BETTER_AUTH_SECRET",

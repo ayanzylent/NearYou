@@ -17,8 +17,8 @@ export function SignInView({ returnError = false }: { returnError?: boolean }) {
     try {
       const { data, error } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/",
-        errorCallbackURL: "/?signInError=1",
+        callbackURL: new URL("/", window.location.origin).toString(),
+        errorCallbackURL: new URL("/?signInError=1", window.location.origin).toString(),
         disableRedirect: true,
       });
       if (error || !data?.url) throw new Error("Could not start sign-in");

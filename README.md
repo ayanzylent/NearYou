@@ -100,18 +100,20 @@ Copy-Item apps/web/.env.example apps/web/.env.local
 Copy-Item apps/server/.env.example apps/server/.env
 ```
 
-| App    | Variable           | Default                 | Purpose                             |
-| ------ | ------------------ | ----------------------- | ----------------------------------- |
-| Web    | `API_INTERNAL_URL` | `http://127.0.0.1:3001` | Fastify origin reachable by Next.js |
-| Server | `HOST`             | `127.0.0.1`             | Address on which Fastify listens    |
-| Server | `PORT`             | `3001`                  | API port                            |
-| Server | `WEB_ORIGIN`       | `http://localhost:3000` | Web origin allowed by browser CORS  |
+| App    | Variable              | Default                 | Purpose                                                               |
+| ------ | --------------------- | ----------------------- | --------------------------------------------------------------------- |
+| Web    | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | Public Fastify origin called directly by the browser                  |
+| Server | `HOST`                | `127.0.0.1`             | Address on which Fastify listens                                      |
+| Server | `PORT`                | `3001`                  | API port                                                              |
+| Server | `WEB_ORIGIN`          | `http://localhost:3000` | Comma-separated web UI origin(s) allowed by CORS and auth             |
+| Server | `API_ORIGIN`          | `http://localhost:3001` | Public Fastify origin used for auth `baseURL` and Google OAuth        |
+| Server | `COOKIE_DOMAIN`       | _(unset)_               | Shared parent domain for cross-subdomain cookies (e.g. `example.com`) |
 
-Restart development processes after environment changes. Next.js evaluates `API_INTERNAL_URL` in `next.config.ts` when building and serving rewrites, so rebuild the web app when changing it for production.
+Restart development processes after environment changes. Next.js embeds `NEXT_PUBLIC_API_URL` into browser bundles at build time, so rebuild the web app when changing it for production. Variables prefixed with `NEXT_PUBLIC_` are public; do not put secrets in them.
 
-The API validates the complete startup environment with `@fastify/env` before listening. The server scripts run from `apps/server`, where Fastify loads `.env` by default. Process environment variables take precedence. If you invoke Node directly, run it from `apps/server` to load that file. `PORT` must be an integer from 1 to 65535. `WEB_ORIGIN` is the public HTTP(S) origin used by the browser and Google sign-in. It has no credentials, path, or query.
+The API validates the complete startup environment with `@fastify/env` before listening. The server scripts run from `apps/server`, where Fastify loads `.env` by default. Process environment variables take precedence. If you invoke Node directly, run it from `apps/server` to load that file. `PORT` must be an integer from 1 to 65535. `WEB_ORIGIN` lists the public HTTP(S) frontend origin(s) used by the browser (no credentials, path, or query). `API_ORIGIN` is the public HTTP(S) origin of Fastify itself.
 
-For access from another device or a container, set an appropriate `HOST`, point `API_INTERNAL_URL` to the Fastify origin reachable by Next.js if it is not `http://127.0.0.1:3001`, and set `WEB_ORIGIN` to the actual web origin.
+For local development, keep both `WEB_ORIGIN` (`http://localhost:3000`) and `API_ORIGIN` / `NEXT_PUBLIC_API_URL` (`http://localhost:3001`) on `localhost` rather than mixing `localhost` and `127.0.0.1`, so browsers share `SameSite=Lax` session cookies across ports. For split production hosting (for example, `https://yourdomain.com` / `https://app.yourdomain.com` on Vercel and `https://api.yourdomain.com` on Render), set `COOKIE_DOMAIN=yourdomain.com`, `API_ORIGIN=https://api.yourdomain.com`, `WEB_ORIGIN=https://yourdomain.com,https://app.yourdomain.com`, and `NEXT_PUBLIC_API_URL=https://api.yourdomain.com`.
 
 ## API
 
@@ -133,8 +135,8 @@ Once the API has started, `/health` reports that the process is responding. `GET
 ### Configure the API
 
 1. Set `MONGODB_URI`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET`. Use the values and formats shown in `apps/server/.env.example`. Use a MongoDB replica set or Atlas and a separate database for each environment. Fastify initializes the app collections and indexes at startup.
-2. Create a Google OAuth web client and register `http://localhost:3000/api/auth/callback/google` for local development. Register the callback under your configured `WEB_ORIGIN` for a deployment. Use a private R2 bucket and credentials scoped to that bucket with object read and write access.
-3. Start both apps with `corepack pnpm dev`. Browsers use the Next.js origin for `/api/auth/*` and `/api/v1/*`. Set `API_INTERNAL_URL` before building Next.js if Fastify runs at a different internal origin.
+2. Create a Google OAuth web client and register `http://localhost:3001/api/auth/callback/google` for local development. Register `${API_ORIGIN}/api/auth/callback/google` for a deployment. Use a private R2 bucket and credentials scoped to that bucket with object read and write access.
+3. Start both apps with `corepack pnpm dev`. Browsers call `NEXT_PUBLIC_API_URL` directly for `/api/auth/*`, `/api/v1/*`, and WebSocket `/api/v1/chat/events`.
 
 ### Onboarding API
 
@@ -174,7 +176,7 @@ Run backend tests with `corepack pnpm --filter @nearyou/server test`. Set `TEST_
 ### Configure direct uploads
 
 1. Use one private `R2_BUCKET` with public bucket access disabled.
-2. Configure CORS on `R2_BUCKET` for the exact `WEB_ORIGIN`, method `PUT`, and headers `Content-Type` and `If-None-Match`.
+2. Configure CORS on `R2_BUCKET` for the exact `WEB_ORIGIN` origin(s), method `PUT`, and headers `Content-Type` and `If-None-Match`.
 3. Give Fastify `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` scoped to object read/write/delete on `R2_BUCKET`. Start with `R2_UPLOADS_ENABLED=false` while configuring, then enable `R2_UPLOADS_ENABLED=true`. The flag controls new reservations; previously reserved uploads can still finish, and reads and cleanup continue running.
 
 See [R2 API tokens](https://developers.cloudflare.com/r2/api/tokens/) and [CORS configuration](https://developers.cloudflare.com/r2/buckets/cors/).
@@ -187,9 +189,9 @@ Use a development Google OAuth client, a test member and staff account, and an i
 - Use a fresh test reservation for each altered request. Change the body length, change the content type, or omit `If-None-Match` and confirm R2 rejects the `PUT`. Confirm that a repeated valid `PUT` returns `412`, an expired URL is rejected, and a disallowed web origin fails CORS. Use synthetic image fixtures while inspecting the signed requests.
 - Drop the response to a successful test `PUT`, retry, and confirm that completion attaches one asset and advances the draft revision once. Approve the account, verify chat access, then remove the test accounts and confirm cleanup removes test objects.
 
-## Render pilot
+## Production deployment (Vercel + Render)
 
-Use `node scripts/start-render.mjs` as the existing Render web service’s start command after building both apps. The launcher starts Next.js on Render's public port and Fastify on `127.0.0.1:3001`. Provide the MongoDB, Google OAuth, session, and R2 settings in Render. Register `/api/auth/callback/google` under the service's HTTPS origin and set `WEB_ORIGIN` to that origin when using a custom domain.
+Deploy `apps/web` to Vercel (for example, `https://yourdomain.com` and/or `https://app.yourdomain.com`) with `NEXT_PUBLIC_API_URL=https://api.yourdomain.com`, and deploy `apps/server` to Render on `https://api.yourdomain.com` with `WEB_ORIGIN`, `API_ORIGIN`, `COOKIE_DOMAIN`, MongoDB, Google OAuth, session secret, and R2 settings configured. Register `https://api.yourdomain.com/api/auth/callback/google` in Google Cloud Console.
 
 Deploy the API and web together, pass the isolated R2 browser checks, then enable `R2_UPLOADS_ENABLED=true` in the live API. Existing verified objects stay in `R2_BUCKET` and require no migration.
 

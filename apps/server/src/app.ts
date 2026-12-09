@@ -1,4 +1,4 @@
-import cors from "@fastify/cors";
+import cors, { type FastifyCorsOptions } from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import { fastifySwagger } from "@fastify/swagger";
 import { fastifySwaggerUi } from "@fastify/swagger-ui";
@@ -8,12 +8,20 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { registerRoutes } from "./modules/index.js";
 import { authPlugin } from "./plugins/auth.plugin.js";
 import { constantsPlugin } from "./plugins/constants.plugin.js";
-import { envPlugin } from "./plugins/env.plugin.js";
+import { envPlugin, parseOriginList } from "./plugins/env.plugin.js";
 import { errorHandlerPlugin } from "./plugins/error-handler.plugin.js";
 import { loggerOptions } from "./plugins/logger.plugin.js";
 import { mediaCleanupPlugin } from "./plugins/media-cleanup.plugin.js";
 import { mongoosePlugin } from "./plugins/mongoose.plugin.js";
 import { storagePlugin } from "./plugins/storage.plugin.js";
+
+export function createCorsOptions(webOrigins: readonly string[]): FastifyCorsOptions {
+  return {
+    origin: [...webOrigins],
+    credentials: true,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  };
+}
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -28,13 +36,13 @@ export async function buildApp(): Promise<FastifyInstance> {
     await app.register(constantsPlugin);
     await app.register(envPlugin);
     const { NODE_ENV, WEB_ORIGIN } = app.env;
-    const webOrigin = new URL(WEB_ORIGIN).origin;
+    const webOrigins = parseOriginList(WEB_ORIGIN);
 
     await app.register(errorHandlerPlugin);
     await app.register(websocket, {
       options: { maxPayload: app.constants.chat.socketMaxPayloadBytes, perMessageDeflate: false },
     });
-    await app.register(cors, { origin: webOrigin, credentials: false });
+    await app.register(cors, createCorsOptions(webOrigins));
     await app.register(helmet);
 
     if (NODE_ENV === "development" || NODE_ENV === "test") {
